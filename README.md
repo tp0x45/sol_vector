@@ -1,4 +1,4 @@
-# SOL VECTOR (v0.1.3)
+# SOL VECTOR (v0.1.5)
 
 **Sol Vector** is a cross-platform 3D wireframe space combat, navigation, and orbital docking simulation written in Python. Inspired by *Elite* (1984), *Wing Commander* (1990), and *The Expanse*, it renders backface-culled vector ships, a 3D lollipop scanner, procedural 16-bit synth audio, and a branching Solar System transit network from Earth/Luna through the Asteroid Belt to the Jovian moons.
 
