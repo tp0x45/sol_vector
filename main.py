@@ -1,0 +1,383 @@
+# main.py
+import math
+import sys
+import numpy as np
+import pygame
+
+import config
+from engine3d import build_starfield, normalize
+from entities import PlayerShip, CoriolisStation, JumpBuoy, EnemyRaider, Asteroid, Projectile
+from sound import SoundBank
+from solar_map import SECTORS
+from hud import (
+    draw_starfield,
+    draw_wireframe_entity,
+    draw_projectiles,
+    draw_hud,
+    draw_docked_overlay,
+    draw_pause_help_overlay,
+)
+
+
+class Game:
+    def __init__(self):
+        pygame.init()
+        self.sfx = SoundBank()
+        self.res_idx = config.DEFAULT_RES_INDEX
+        self.width, self.height = config.RESOLUTIONS[self.res_idx]
+        self.screen = pygame.display.set_mode((self.width, self.height))
+        pygame.display.set_caption("SOL VECTOR // Prototype v0.1.2")
+
+        self.clock = pygame.time.Clock()
+        self._update_fonts()
+
+        self.star_dirs = build_starfield(380)
+        self.paused = False
+        self.player = PlayerShip()
+        self.load_sector("CERES", initial=True)
+
+    @property
+    def focal_length(self) -> float:
+        return (self.width * 0.5) / math.tan(math.radians(config.FOV_DEG * 0.5))
+
+    def _update_fonts(self):
+        if self.width <= 800:
+            self.font = pygame.font.SysFont("monospace", 16, bold=True)
+            self.small_font = pygame.font.SysFont("monospace", 13, bold=True)
+        else:
+            self.font = pygame.font.SysFont("monospace", 18, bold=True)
+            self.small_font = pygame.font.SysFont("monospace", 15, bold=True)
+
+    def cycle_resolution(self):
+        self.res_idx = (self.res_idx + 1) % len(config.RESOLUTIONS)
+        self.width, self.height = config.RESOLUTIONS[self.res_idx]
+        self.screen = pygame.display.set_mode((self.width, self.height))
+        self._update_fonts()
+        self.sfx.play("ui")
+
+    def load_sector(self, sector_id: str, initial=False):
+        if initial:
+            self.player = PlayerShip()
+        else:
+            self.player.pos = np.array([0.0, 0.0, -1600.0], dtype=np.float64)
+            self.player.orient.__init__()
+            self.player.vel[:] = 0.0
+            self.player.throttle = 0.25
+            self.player.autopilot = False
+            self.player.lock_progress = 0.0
+
+        self.sector_id = sector_id
+        self.sector_info = SECTORS[sector_id]
+        self.station = CoriolisStation(self.sector_info["station"], pos=(0.0, 0.0, 950.0))
+        self.entities = [self.station]
+        self.projectiles = []
+        self.status_msg = f"ARRIVED: {self.sector_info['name']}"
+
+        links = self.sector_info["links"]
+        for idx, link in enumerate(links):
+            angle = (idx - (len(links) - 1) * 0.5) * 0.85
+            gx = math.sin(angle) * 2100.0
+            gy = ((idx % 2) * 2 - 1) * 260.0
+            gz = 1600.0 + math.cos(angle) * 900.0
+            gate = JumpBuoy(link["to"], link["label"], link["fuel_cost"], pos=(gx, gy, gz))
+            self.entities.append(gate)
+
+        rng = np.random.default_rng(abs(hash(sector_id)) % 10000)
+        for i in range(self.sector_info["asteroids"]):
+            pos = rng.uniform(-2500.0, 2500.0, size=3)
+            if np.linalg.norm(pos - self.station.pos) < 600.0:
+                pos[0] += 950.0
+            self.entities.append(Asteroid(f"Rock-{i+1:02d}", pos, radius=float(rng.uniform(35, 75)), seed=i + 10))
+
+        self.spawn_raider_wave(self.sector_info["raiders"], silent=True)
+        self.player.target = self.station
+
+    def spawn_raider_wave(self, count=2, silent=False):
+        rng = np.random.default_rng()
+        for i in range(count):
+            offset = rng.uniform(-1100.0, 1100.0, size=3)
+            offset[2] = abs(offset[2]) + 1100.0
+            raider = EnemyRaider(f"Belt Raider {len(self.entities)}", self.player.pos + offset, ai_seed=i)
+            self.entities.append(raider)
+        if not silent:
+            self.sfx.play("ui")
+
+    def cycle_target(self):
+        candidates = [e for e in self.entities if e.alive and e.kind in ("enemy", "station", "gate")]
+        if not candidates:
+            self.player.target = None
+            return
+        if self.player.target not in candidates:
+            self.player.target = candidates[0]
+        else:
+            idx = (candidates.index(self.player.target) + 1) % len(candidates)
+            self.player.target = candidates[idx]
+        self.player.lock_progress = 0.0
+        self.player.was_locked = False
+        self.sfx.play("ui")
+
+    def cycle_nav_computer(self):
+        nav_points = [e for e in self.entities if e.alive and e.kind in ("station", "gate")]
+        if not nav_points:
+            return
+        if self.player.target not in nav_points:
+            self.player.target = nav_points[0]
+        else:
+            idx = (nav_points.index(self.player.target) + 1) % len(nav_points)
+            self.player.target = nav_points[idx]
+        self.player.lock_progress = 0.0
+        self.sfx.play("ui")
+
+    def try_jump_gate(self):
+        tgt = self.player.target
+        if not tgt or tgt.kind != "gate":
+            self.status_msg = "NAV-COMP: SELECT A TRANSIT GATE [N] FIRST"
+            self.sfx.play("ui")
+            return
+        dist = float(np.linalg.norm(tgt.pos - self.player.pos))
+        if dist > 260.0:
+            self.status_msg = f"TRANSIT GATE OUT OF RANGE ({int(dist)}m > 260m) - USE [C] AUTOPILOT"
+            self.sfx.play("ui")
+            return
+        if self.player.fuel < tgt.fuel_cost:
+            self.status_msg = f"INSUFFICIENT REACTION MASS ({int(self.player.fuel)}% < {tgt.fuel_cost}%)"
+            self.sfx.play("ui")
+            return
+
+        self.player.fuel -= tgt.fuel_cost
+        self.sfx.play("jump")
+        self.load_sector(tgt.dest_id, initial=False)
+
+    def handle_docked_key(self, key):
+        p = self.player
+        if key in (pygame.K_1, pygame.K_KP1) and p.credits >= 50 and p.fuel < p.max_fuel:
+            p.credits -= 50
+            p.fuel = p.max_fuel
+            self.sfx.play("ui")
+        elif key in (pygame.K_2, pygame.K_KP2) and p.credits >= 100 and p.hull < p.max_hull:
+            p.credits -= 100
+            p.hull = p.max_hull
+            self.sfx.play("ui")
+        elif key in (pygame.K_3, pygame.K_KP3) and p.credits >= 150 and p.torpedoes < 6:
+            p.credits -= 150
+            p.torpedoes = min(6, p.torpedoes + 2)
+            self.sfx.play("ui")
+        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            p.docked = False
+            p.pos = self.station.pos + self.station.orient.forward * 360.0
+            p.orient.right = -self.station.orient.right.copy()
+            p.orient.up = self.station.orient.up.copy()
+            p.orient.forward = self.station.orient.forward.copy()
+            p.throttle = 0.35
+            p.vel = p.orient.forward * (config.PLAYER_MAX_SPEED * 0.35)
+            self.sfx.play("dock")
+
+    def run(self):
+        while True:
+            dt = min(self.clock.tick(config.FPS) / 1000.0, 0.05)
+
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    pygame.quit()
+                    sys.exit()
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        pygame.quit()
+                        sys.exit()
+                    elif event.key == pygame.K_F1:
+                        self.paused = not self.paused
+                        self.sfx.play("ui")
+                    elif event.key == pygame.K_F11:
+                        self.cycle_resolution()
+                    elif self.paused:
+                        continue
+                    elif self.player.docked:
+                        self.handle_docked_key(event.key)
+                    else:
+                        if event.key == pygame.K_t:
+                            self.cycle_target()
+                        elif event.key == pygame.K_n:
+                            self.cycle_nav_computer()
+                        elif event.key == pygame.K_c:
+                            if self.player.target and self.player.target.alive:
+                                self.player.autopilot = not self.player.autopilot
+                                self.sfx.play("ui")
+                        elif event.key == pygame.K_j:
+                            self.try_jump_gate()
+                        elif event.key == pygame.K_p:
+                            self.spawn_raider_wave(2)
+                        elif event.key in (pygame.K_m, pygame.K_KP_PERIOD) and self.player.torpedoes > 0:
+                            self.fire_torpedo()
+                        elif event.key == pygame.K_BACKSPACE and self.player.hull <= 0:
+                            self.load_sector("CERES", initial=True)
+
+            if not self.paused and not self.player.docked and self.player.hull > 0:
+                self.update_flight(dt)
+
+            self.render()
+
+    def fire_torpedo(self):
+        p = self.player
+        p.torpedoes -= 1
+        tgt = p.target if (p.target and p.target.alive and p.lock_progress >= 1.0) else None
+        t_pos = p.pos + p.orient.forward * 22.0 - p.orient.up * 4.0
+        t_vel = p.orient.forward * 820.0 + p.vel * 0.3
+        self.projectiles.append(Projectile(t_pos, t_vel, owner="player", damage=65.0, is_torpedo=True, target=tgt))
+        self.sfx.play("torpedo")
+
+    def update_flight(self, dt: float):
+        keys = pygame.key.get_pressed()
+
+        pitch_up = keys[pygame.K_w] or keys[pygame.K_UP] or keys[pygame.K_KP8]
+        pitch_dn = keys[pygame.K_s] or keys[pygame.K_DOWN] or keys[pygame.K_KP2]
+        roll_r = keys[pygame.K_d] or keys[pygame.K_RIGHT] or keys[pygame.K_KP6]
+        roll_l = keys[pygame.K_a] or keys[pygame.K_LEFT] or keys[pygame.K_KP4]
+        yaw_r = keys[pygame.K_e] or keys[pygame.K_KP9]
+        yaw_l = keys[pygame.K_q] or keys[pygame.K_KP7]
+        thr_up = keys[pygame.K_r] or keys[pygame.K_KP_PLUS]
+        thr_dn = keys[pygame.K_f] or keys[pygame.K_KP_MINUS] or keys[pygame.K_KP5]
+        fire_laser = keys[pygame.K_SPACE] or keys[pygame.K_KP0]
+
+        controls = {
+            "pitch": (1.0 if pitch_up else 0.0) - (1.0 if pitch_dn else 0.0),
+            "roll": (1.0 if roll_r else 0.0) - (1.0 if roll_l else 0.0),
+            "yaw": (1.0 if yaw_r else 0.0) - (1.0 if yaw_l else 0.0),
+            "throttle_delta": (1.0 if thr_up else 0.0) - (1.0 if thr_dn else 0.0),
+            "afterburner": bool(keys[pygame.K_TAB]),
+        }
+
+        self.player.update(dt, controls)
+
+        if fire_laser and not self.player.laser_overheated and self.player.fire_cooldown <= 0.0:
+            self.player.fire_cooldown = 0.16
+            self.player.laser_heat = min(1.0, self.player.laser_heat + 0.075)
+            if self.player.laser_heat >= 1.0:
+                self.player.laser_overheated = True
+
+            for wing in (-1.0, 1.0):
+                muzzle = self.player.pos + self.player.orient.forward * 18.0 + self.player.orient.right * (6.0 * wing)
+                vel = self.player.orient.forward * 1250.0 + self.player.vel * 0.25
+                self.projectiles.append(Projectile(muzzle, vel, owner="player", damage=12.0))
+            self.sfx.play("laser")
+
+        tgt = self.player.target
+        if tgt and tgt.alive and tgt.kind == "enemy":
+            to_tgt = normalize(tgt.pos - self.player.pos)
+            dist = float(np.linalg.norm(tgt.pos - self.player.pos))
+            if np.dot(self.player.orient.forward, to_tgt) > 0.90 and dist < 2600.0:
+                self.player.lock_progress = min(1.0, self.player.lock_progress + 0.75 * dt)
+                if self.player.lock_progress >= 1.0 and not self.player.was_locked:
+                    self.player.was_locked = True
+                    self.sfx.play("lock")
+            else:
+                self.player.lock_progress = max(0.0, self.player.lock_progress - 0.8 * dt)
+                if self.player.lock_progress < 1.0:
+                    self.player.was_locked = False
+        else:
+            self.player.lock_progress = 0.0
+            self.player.was_locked = False
+
+        for ent in self.entities:
+            if not ent.alive:
+                continue
+            if ent.kind in ("station", "gate"):
+                ent.update(dt)
+            elif ent.kind == "enemy":
+                ent.update(dt, self.player, self.projectiles)
+            elif ent.kind == "asteroid":
+                ent.update(dt)
+
+        docked, msg = self.station.check_docking(self.player)
+        if msg:
+            self.status_msg = msg
+        elif self.player.target and self.player.target.kind == "gate":
+            g_dist = float(np.linalg.norm(self.player.target.pos - self.player.pos))
+            if g_dist < 260.0:
+                self.status_msg = f"IN GATE PROXIMITY: PRESS [J] TO TRANSIT ({self.player.target.fuel_cost}% MASS)"
+            else:
+                self.status_msg = ""
+        else:
+            self.status_msg = ""
+
+        if docked:
+            self.player.docked = True
+            self.player.autopilot = False
+            self.sfx.play("dock")
+            return
+
+        for proj in self.projectiles:
+            if not proj.alive:
+                continue
+            proj.update(dt)
+
+            if proj.owner == "enemy":
+                if np.linalg.norm(proj.pos - self.player.pos) < 18.0:
+                    proj.alive = False
+                    self.player.apply_damage(proj.damage)
+                    self.sfx.play("shield_hit")
+                    if self.player.hull <= 0:
+                        self.sfx.play("explosion")
+            else:
+                for ent in self.entities:
+                    if not ent.alive or ent.kind in ("station", "gate"):
+                        continue
+                    if np.linalg.norm(proj.pos - ent.pos) < ent.radius:
+                        proj.alive = False
+                        if ent.kind == "enemy":
+                            ent.hull -= proj.damage
+                            if ent.hull <= 0:
+                                ent.alive = False
+                                self.player.credits += ent.bounty
+                                self.player.kills += 1
+                                self.sfx.play("explosion")
+                                if self.player.target == ent:
+                                    self.cycle_target()
+                            else:
+                                self.sfx.play("hit")
+                        break
+
+        self.entities = [e for e in self.entities if e.alive]
+        self.projectiles = [p for p in self.projectiles if p.alive]
+
+    def render(self):
+        self.screen.fill(config.BG_COLOR)
+
+        draw_starfield(self.screen, self.star_dirs, self.player.orient, self.width, self.height, self.focal_length)
+
+        visible = sorted(
+            [e for e in self.entities if e.alive],
+            key=lambda e: np.linalg.norm(e.pos - self.player.pos),
+            reverse=True,
+        )
+        for ent in visible:
+            draw_wireframe_entity(
+                self.screen, self.player.pos, self.player.orient,
+                ent, self.width, self.height, self.focal_length
+            )
+
+        draw_projectiles(
+            self.screen, self.projectiles, self.player.pos, self.player.orient,
+            self.width, self.height, self.focal_length
+        )
+
+        draw_hud(
+            self.screen, self.font, self.small_font,
+            self.player, self.entities, self.projectiles,
+            self.sector_info,
+            self.width, self.height, self.focal_length,
+            msg_banner=self.status_msg,
+        )
+
+        if self.paused:
+            draw_pause_help_overlay(self.screen, self.font, self.small_font, self.sector_id, self.sector_info, self.width, self.height)
+        elif self.player.docked:
+            draw_docked_overlay(self.screen, self.font, self.small_font, self.player, self.sector_info, self.width, self.height)
+        elif self.player.hull <= 0:
+            over = self.font.render("HULL BREACH // SHIP DESTROYED - PRESS [BACKSPACE] TO RESTART", True, config.HUD_RED)
+            self.screen.blit(over, (self.width // 2 - over.get_width() // 2, self.height // 2 - 40))
+
+        pygame.display.flip()
+
+
+if __name__ == "__main__":
+    Game().run()
