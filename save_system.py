@@ -12,7 +12,7 @@ def get_default_save_path() -> Path:
     return base / "sol_vector" / "save.json"
 
 
-def save_game(player, sector_id: str, path: Path | str | None = None) -> bool:
+def save_game(player, sector_id: str, missions=None, path: Path | str | None = None) -> bool:
     save_path = Path(path) if path is not None else get_default_save_path()
     payload = {
         "version": config.VERSION,
@@ -24,6 +24,7 @@ def save_game(player, sector_id: str, path: Path | str | None = None) -> bool:
         "fuel": float(player.fuel),
         "torpedoes": int(player.torpedoes),
         "upgrades": sanitize_upgrades(player.upgrades),
+        "missions": missions.to_dict() if missions is not None else None,
     }
     try:
         save_path.parent.mkdir(parents=True, exist_ok=True)

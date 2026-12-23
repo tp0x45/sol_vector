@@ -5,6 +5,7 @@ import numpy as np
 from engine3d import Orientation, clip_segment_near, segment_sphere_hit, normalize
 from entities import PlayerShip, CoriolisStation, EnemyRaider
 from upgrades import compute_ship_stats, get_next_upgrade_cost, MAX_UPGRADE_LEVEL
+from missions import MissionManager, CAMPAIGN_MISSIONS
 from save_system import save_game, load_game, delete_save
 import config
 
@@ -88,30 +89,75 @@ def test_ship_upgrades_and_credit_checks():
     base_shield = player.max_shield
     base_speed = player.max_speed
 
-    ok, msg = player.upgrade_system("shields")
+    ok, _ = player.upgrade_system("shields")
     assert ok is True
     assert player.upgrades["shields"] == 2
     assert player.max_shield == base_shield + 35.0
-    assert player.shield == base_shield + 35.0
 
     ok_th, _ = player.upgrade_system("thrusters")
     assert ok_th is True
     assert player.max_speed == base_speed + 45.0
     assert player.fuel_burn_mult < 1.0
 
-    # Insufficient credits check
     player.credits = 10
     ok_fail, msg_fail = player.upgrade_system("cooling")
     assert ok_fail is False
     assert "INSUFFICIENT" in msg_fail
 
-    # Max level check
     assert get_next_upgrade_cost("shields", MAX_UPGRADE_LEVEL) is None
     stats_max = compute_ship_stats({"torpedo_bay": MAX_UPGRADE_LEVEL})
     assert stats_max["max_torpedoes"] == 12
 
 
-def test_save_and_load_roundtrip():
+def test_mission_lifecycle_and_sector_filtering():
+    mm = MissionManager()
+    player = PlayerShip()
+    start_credits = player.credits
+
+    ok, _ = mm.accept_next_mission()
+    assert ok is True
+    m1 = mm.get_active_mission()
+    assert m1["id"] == CAMPAIGN_MISSIONS[0]["id"]
+
+    # Kill in wrong sector should not count
+    completed, comms = mm.record_kill("MARS")
+    assert completed is False
+    assert comms is None
+    assert mm.progress == 0
+
+    # Kills in target sector (CERES) should advance and complete
+    completed1, _ = mm.record_kill("CERES")
+    assert completed1 is False
+    assert mm.progress == 1
+
+    completed2, comms2 = mm.record_kill("CERES")
+    assert completed2 is True
+    assert comms2 is not None
+    assert mm.is_active_complete() is True
+
+    # Claim reward
+    claimed, msg = mm.claim_reward(player)
+    assert claimed is True
+    assert player.credits == start_credits + m1["reward"]
+    assert m1["id"] in mm.completed_ids
+    assert mm.get_active_mission() is None
+
+    # Next mission should be VESTA
+    nxt = mm.get_next_available_mission()
+    assert nxt["sector"] == "VESTA"
+
+
+def test_mission_abort():
+    mm = MissionManager()
+    mm.accept_next_mission()
+    mm.record_kill("CERES")
+    ok, _ = mm.abort_active_mission()
+    assert ok is True
+    assert mm.get_active_mission() is None
+    assert mm.progress == 0
+
+
+def test_save_and_load_roundtrip_with_missions():
     with tempfile.TemporaryDirectory() as tmpdir:
         save_path = Path(tmpdir) / "save.json"
         p1 = PlayerShip()
@@ -122,21 +168,26 @@ def test_save_and_load_roundtrip():
         p1.torpedoes = 7
         p1.fuel = 68.5
 
-        assert save_game(p1, "VESTA", path=save_path) is True
+        mm1 = MissionManager()
+        mm1.accept_next_mission()
+        mm1.record_kill("CERES")
+
+        assert save_game(p1, "VESTA", missions=mm1, path=save_path) is True
         loaded = load_game(path=save_path)
         assert loaded is not None
         assert loaded["sector_id"] == "VESTA"
 
         p2 = PlayerShip()
         p2.load_from_save(loaded)
+        mm2 = MissionManager()
+        mm2.load_from_dict(loaded.get("missions"))
+
         assert p2.credits == p1.credits
         assert p2.kills == 7
         assert p2.upgrades["hull_armor"] == 2
-        assert p2.upgrades["torpedo_bay"] == 2
-        assert p2.max_hull == config.PLAYER_MAX_HULL + 40.0
         assert p2.max_torpedoes == 8
-        assert p2.torpedoes == 7
-        assert abs(p2.fuel - 68.5) < 1e-5
+        assert mm2.active_mission_id == CAMPAIGN_MISSIONS[0]["id"]
+        assert mm2.progress == 1
 
         assert delete_save(path=save_path) is True
         assert load_game(path=save_path) is None

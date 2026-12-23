@@ -6,6 +6,17 @@ import config
 from engine3d import project_point, project_local_point, clip_segment_near, normalize
 from upgrades import UPGRADE_CATALOG, MAX_UPGRADE_LEVEL, get_next_upgrade_cost
 
+# Normalized 2D star-chart coordinates for the 7 Sol System sectors
+SECTOR_MAP_POS = {
+    "LUNA": (0.14, 0.50),
+    "MARS": (0.30, 0.36),
+    "EROS": (0.46, 0.24),
+    "CERES": (0.50, 0.52),
+    "VESTA": (0.46, 0.78),
+    "GANYMEDE": (0.72, 0.42),
+    "EUROPA": (0.86, 0.62),
+}
+
 
 def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, focal_length):
     world_verts = [entity.pos + entity.orient.local_to_world(v) for v in entity.mesh.vertices]
@@ -152,7 +163,11 @@ def draw_nav_compass(surface, small_font, player, width, height):
         surface.blit(ap_txt, (cx - ap_txt.get_width() // 2, cy + 58))
 
 
-def draw_hud(surface, font, small_font, player, entities, projectiles, sector_info, width, height, focal_length, msg_banner="", hit_marker_timer=0.0):
+def draw_hud(
+    surface, font, small_font, player, entities, projectiles, sector_info,
+    width, height, focal_length, msg_banner="", hit_marker_timer=0.0,
+    comms_msg="", active_mission=None, mission_progress=0,
+):
     cx, cy = width // 2, height // 2
 
     gimbal_r = int(focal_length * math.tan(math.radians(config.PLAYER_LASER_GIMBAL_DEG)))
@@ -230,8 +245,14 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
         f"THR : {int(player.throttle * 100):03d}%",
         f"TORP: {player.torpedoes}/{player.max_torpedoes}   CR: {player.credits}",
     ]
+    if active_mission:
+        req = active_mission["kills_required"]
+        status_str = "DOCK TO CLAIM" if mission_progress >= req else f"{mission_progress}/{req} KILLS"
+        left_lines.append(f"OBJ : {active_mission['sector']} ({status_str})")
+
     for i, line in enumerate(left_lines):
-        surf = small_font.render(line, True, config.HUD_WHITE if i == 0 else config.HUD_PRIMARY)
+        col = config.HUD_WHITE if i == 0 else (config.HUD_AMBER if i == 4 else config.HUD_PRIMARY)
+        surf = small_font.render(line, True, col)
         surface.blit(surf, (18, 18 + i * 20))
 
     def draw_bar(x, y, label, ratio, color):
@@ -251,10 +272,10 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
     draw_bar(18, base_y + 66, "HEAT", player.laser_heat, heat_col)
 
     help_lines = [
-        "[F1] HELP   [N] NAV-COMP",
-        "[C] AUTO    [X] MATCH SPD",
-        "[T] TGT  [SPC] FIRE  [M] TORP",
-        "[J] JUMP    [F11] RES",
+        "[F1] HELP   [G] SOL MAP",
+        "[N] NAV     [C] AUTO",
+        "[X] MATCH   [J] JUMP",
+        "[T] TGT [SPC] FIRE [M] TORP",
     ]
     for i, line in enumerate(help_lines):
         surf = small_font.render(line, True, config.HUD_PRIMARY)
@@ -262,9 +283,106 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
 
     draw_elite_radar(surface, player, entities, projectiles, width, height)
 
+    if comms_msg:
+        c_surf = small_font.render(f"COMMS // {comms_msg}", True, config.HUD_AMBER)
+        box_w = c_surf.get_width() + 24
+        pygame.draw.rect(surface, (10, 20, 26), (cx - box_w // 2, 14, box_w, 24))
+        pygame.draw.rect(surface, config.HUD_AMBER, (cx - box_w // 2, 14, box_w, 24), 1)
+        surface.blit(c_surf, (cx - c_surf.get_width() // 2, 18))
+
     if msg_banner:
         b_surf = font.render(msg_banner, True, config.HUD_CYAN)
         surface.blit(b_surf, (cx - b_surf.get_width() // 2, 64))
+
+
+def draw_solar_map_overlay(surface, font, small_font, sectors, current_sector_id, player, active_mission, width, height):
+    overlay = pygame.Surface((width, height), pygame.SRCALPHA)
+    overlay.fill((4, 10, 16, 225))
+    surface.blit(overlay, (0, 0))
+
+    box_w = min(760, width - 40)
+    box_h = min(520, height - 40)
+    bx = (width - box_w) // 2
+    by = (height - box_h) // 2
+    pygame.draw.rect(surface, (6, 14, 20), (bx, by, box_w, box_h))
+    pygame.draw.rect(surface, config.HUD_CYAN, (bx, by, box_w, box_h), 2)
+
+    title = font.render("SOL SYSTEM ORBITAL TRANSIT CHART // 2314 AD", True, config.HUD_WHITE)
+    surface.blit(title, (bx + 24, by + 16))
+    sub = small_font.render(
+        f"CURRENT: {sectors[current_sector_id]['name']}   |   MASS: {int(player.fuel)}%   |   PRESS [G] OR [F2] TO CLOSE",
+        True, config.HUD_CYAN,
+    )
+    surface.blit(sub, (bx + 24, by + 42))
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 66), (bx + box_w - 20, by + 66), 1)
+
+    map_x, map_y = bx + 36, by + 84
+    map_w, map_h = box_w - 72, box_h - 156
+
+    # Compute pixel positions for all sectors
+    node_pos = {}
+    for sid in sectors:
+        nx, ny = SECTOR_MAP_POS.get(sid, (0.5, 0.5))
+        node_pos[sid] = (int(map_x + nx * map_w), int(map_y + ny * map_h))
+
+    # Draw orbital transit links & fuel cost labels
+    drawn_links = set()
+    for sid, info in sectors.items():
+        p1 = node_pos[sid]
+        for link in info.get("links", []):
+            dst = link["to"]
+            if dst not in node_pos:
+                continue
+            key = tuple(sorted((sid, dst)))
+            if key in drawn_links:
+                continue
+            drawn_links.add(key)
+            p2 = node_pos[dst]
+            is_adj = (sid == current_sector_id or dst == current_sector_id)
+            line_col = config.HUD_PRIMARY if is_adj else config.HUD_DIM
+            pygame.draw.line(surface, line_col, p1, p2, 2 if is_adj else 1)
+
+            mx, my = (p1[0] + p2[0]) // 2, (p1[1] + p2[1]) // 2
+            cost_lbl = small_font.render(f"{link['fuel_cost']}%", True, config.HUD_AMBER if is_adj else config.HUD_DIM)
+            pygame.draw.rect(surface, (6, 14, 20), (mx - 14, my - 9, 28, 18))
+            surface.blit(cost_lbl, (mx - cost_lbl.get_width() // 2, my - 8))
+
+    # Draw sector nodes
+    mission_sector = active_mission["sector"] if active_mission else None
+    for sid, info in sectors.items():
+        px, py = node_pos[sid]
+        is_cur = (sid == current_sector_id)
+        is_obj = (sid == mission_sector)
+
+        if is_cur:
+            pygame.draw.circle(surface, config.HUD_CYAN, (px, py), 14, 2)
+            pygame.draw.circle(surface, config.HUD_CYAN, (px, py), 7)
+        elif is_obj:
+            pygame.draw.circle(surface, config.HUD_AMBER, (px, py), 13, 2)
+            pygame.draw.circle(surface, config.HUD_AMBER, (px, py), 5)
+        else:
+            pygame.draw.circle(surface, config.HUD_PRIMARY, (px, py), 8, 2)
+
+        tag = f"{sid}"
+        if is_cur:
+            tag += " [YOU]"
+        if is_obj:
+            tag += " [OBJ]"
+        lbl = small_font.render(tag, True, config.HUD_WHITE if (is_cur or is_obj) else config.HUD_PRIMARY)
+        surface.blit(lbl, (px - lbl.get_width() // 2, py + 16))
+
+        th_lbl = small_font.render(info.get("threat", ""), True, config.HUD_DIM)
+        surface.blit(th_lbl, (px - th_lbl.get_width() // 2, py + 32))
+
+    # Footer legend
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + box_h - 54), (bx + box_w - 20, by + box_h - 54), 1)
+    if active_mission:
+        leg = f"ACTIVE CONTRACT: {active_mission['title']} -> TARGET SECTOR: {active_mission['sector']}"
+        leg_col = config.HUD_AMBER
+    else:
+        leg = "NO ACTIVE CONTRACT — DOCK AT ANY STATION AND OPEN [ MISSIONS ] TAB"
+        leg_col = config.HUD_DIM
+    surface.blit(small_font.render(leg, True, leg_col), (bx + 24, by + box_h - 38))
 
 
 def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, width, height):
@@ -290,10 +408,10 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("  [R / F] or [KP+ / KP-] or [KP5]          : Throttle Up / Down", config.HUD_PRIMARY, small_font),
         ("  [X] : Match Target Speed   [SHIFT] : Fine-Aim   [TAB] : Torch Boost", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
-        ("NAVIGATION, DOCKING & OUTFITTING:", config.HUD_AMBER, small_font),
-        ("  [N] : Cycle Waypoints (Station / Gates)   [C] : Nav Auto-Pilot", config.HUD_CYAN, small_font),
+        ("NAVIGATION, MAP & STATION TERMINAL:", config.HUD_AMBER, small_font),
+        ("  [G / F2] : Sol System Transit Map   [N] : Waypoints   [C] : Auto-Pilot", config.HUD_CYAN, small_font),
         ("  [J] : Engage Transit Burn when within 260m of a Transit Gate", config.HUD_CYAN, small_font),
-        ("  * While Docked: Press [TAB] to switch SERVICES <-> OUTFITTING", config.HUD_WHITE, small_font),
+        ("  * While Docked: [TAB] switches SERVICES <-> OUTFITTING <-> MISSIONS", config.HUD_WHITE, small_font),
         ("  * Progress auto-saves at stations and transit jumps (save.json)", config.HUD_WHITE, small_font),
         ("", config.HUD_WHITE, small_font),
         ("WEAPONS & UTILITY (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
@@ -310,9 +428,12 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
             surface.blit(s, (bx + 24, by + 18 + i * 21))
 
 
-def draw_docked_overlay(surface, font, small_font, player, sector_info, width, height, dock_tab="services", dock_msg=""):
-    box_w = min(700, width - 40)
-    box_h = min(460, height - 40)
+def draw_docked_overlay(
+    surface, font, small_font, player, sector_info, width, height,
+    dock_tab="services", dock_msg="", mission_mgr=None,
+):
+    box_w = min(720, width - 40)
+    box_h = min(470, height - 40)
     bx, by = (width - box_w) // 2, (height - box_h) // 2
     pygame.draw.rect(surface, (8, 16, 22), (bx, by, box_w, box_h))
     pygame.draw.rect(surface, config.HUD_CYAN, (bx, by, box_w, box_h), 2)
@@ -320,15 +441,16 @@ def draw_docked_overlay(surface, font, small_font, player, sector_info, width, h
     title = font.render(f"{sector_info['station'].upper()} // STATION TERMINAL", True, config.HUD_CYAN)
     surface.blit(title, (bx + 24, by + 18))
 
-    # Tabs header
-    svc_col = config.HUD_WHITE if dock_tab == "services" else config.HUD_DIM
-    out_col = config.HUD_WHITE if dock_tab == "outfitting" else config.HUD_DIM
-    svc_lbl = "[ SERVICES ]" if dock_tab == "services" else "  SERVICES  "
-    out_lbl = "[ OUTFITTING ]" if dock_tab == "outfitting" else "  OUTFITTING  "
-    tab_line = small_font.render(f"{svc_lbl}    {out_lbl}        (PRESS [TAB] TO SWITCH)", True, config.HUD_AMBER)
-    surface.blit(small_font.render(svc_lbl, True, svc_col), (bx + 24, by + 48))
-    surface.blit(small_font.render(out_lbl, True, out_col), (bx + 150, by + 48))
-    surface.blit(small_font.render("(PRESS [TAB] TO SWITCH)", True, config.HUD_AMBER), (bx + 310, by + 48))
+    tabs = [
+        ("services", "SERVICES", 24),
+        ("outfitting", "OUTFITTING", 150),
+        ("missions", "MISSIONS", 295),
+    ]
+    for tid, label, offset_x in tabs:
+        col = config.HUD_WHITE if dock_tab == tid else config.HUD_DIM
+        txt = f"[ {label} ]" if dock_tab == tid else f"  {label}  "
+        surface.blit(small_font.render(txt, True, col), (bx + offset_x, by + 48))
+    surface.blit(small_font.render("([TAB] SWITCH)", True, config.HUD_AMBER), (bx + 445, by + 48))
 
     pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 72), (bx + box_w - 20, by + 72), 1)
 
@@ -353,7 +475,7 @@ def draw_docked_overlay(surface, font, small_font, player, sector_info, width, h
             surface.blit(s_l, (bx + 24, y))
             surface.blit(s_r, (bx + box_w - s_r.get_width() - 24, y))
             y += 32
-    else:
+    elif dock_tab == "outfitting":
         for idx, item in enumerate(UPGRADE_CATALOG, start=1):
             key = item["key"]
             lvl = player.upgrades[key]
@@ -371,6 +493,45 @@ def draw_docked_overlay(surface, font, small_font, player, sector_info, width, h
             desc_surf = small_font.render(f"    {item['desc']}", True, config.HUD_DIM)
             surface.blit(desc_surf, (bx + 24, y + 18))
             y += 44
+    else:
+        # Missions tab
+        active = mission_mgr.get_active_mission() if mission_mgr else None
+        if active:
+            prog = mission_mgr.progress
+            req = active["kills_required"]
+            done = prog >= req
+            header = f"ACTIVE [{active['act']}]: {active['title']}"
+            surface.blit(small_font.render(header, True, config.HUD_AMBER), (bx + 24, y))
+            y += 26
+            meta = f"TARGET SECTOR: {active['sector']}   |   PROGRESS: {prog}/{req} KILLS   |   REWARD: {active['reward']} CR"
+            surface.blit(small_font.render(meta, True, config.HUD_CYAN), (bx + 24, y))
+            y += 28
+            for line in active["briefing"]:
+                surface.blit(small_font.render(line, True, config.HUD_PRIMARY), (bx + 24, y))
+                y += 22
+            y += 14
+            if done:
+                surface.blit(small_font.render("[1] CLAIM CONTRACT REWARD & DEBRIEF", True, config.HUD_WHITE), (bx + 24, y))
+            else:
+                surface.blit(small_font.render("[2] ABORT ACTIVE CONTRACT", True, config.HUD_RED), (bx + 24, y))
+        else:
+            nxt = mission_mgr.get_next_available_mission() if mission_mgr else None
+            if nxt:
+                header = f"AVAILABLE [{nxt['act']}]: {nxt['title']}"
+                surface.blit(small_font.render(header, True, config.HUD_CYAN), (bx + 24, y))
+                y += 26
+                meta = f"TARGET SECTOR: {nxt['sector']}   |   OBJECTIVE: {nxt['kills_required']} KILLS   |   REWARD: {nxt['reward']} CR"
+                surface.blit(small_font.render(meta, True, config.HUD_AMBER), (bx + 24, y))
+                y += 28
+                for line in nxt["briefing"]:
+                    surface.blit(small_font.render(line, True, config.HUD_PRIMARY), (bx + 24, y))
+                    y += 22
+                y += 14
+                surface.blit(small_font.render("[1] ACCEPT CONTRACT", True, config.HUD_WHITE), (bx + 24, y))
+            else:
+                surface.blit(small_font.render("ALL SOL VECTOR CAMPAIGN OPERATIONS COMPLETED!", True, config.HUD_CYAN), (bx + 24, y))
+                y += 28
+                surface.blit(small_font.render("The Solar System orbital lanes are secure. Free flight enabled.", True, config.HUD_PRIMARY), (bx + 24, y))
 
     if dock_msg:
         m_surf = small_font.render(f"> {dock_msg}", True, config.HUD_AMBER)
