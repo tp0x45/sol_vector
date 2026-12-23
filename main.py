@@ -10,6 +10,8 @@ from engine3d import build_starfield, normalize, segment_sphere_hit
 from entities import PlayerShip, CoriolisStation, JumpBuoy, EnemyRaider, Asteroid, Projectile, Spark
 from sound import SoundBank
 from solar_map import SECTORS
+from upgrades import UPGRADE_CATALOG
+from save_system import save_game, load_game, delete_save
 from hud import (
     draw_starfield,
     draw_wireframe_entity,
@@ -38,9 +40,18 @@ class Game:
         self.status_msg = ""
         self.status_timer = 0.0
         self.hit_marker_timer = 0.0
+        self.dock_tab = "services"
+        self.dock_msg = ""
         self.sparks = []
         self.player = PlayerShip()
-        self.load_sector("CERES", initial=True)
+
+        saved = load_game()
+        if saved and saved.get("sector_id") in SECTORS:
+            self.load_sector(saved["sector_id"], initial=True)
+            self.player.load_from_save(saved)
+            self.set_status(f"PROFILE LOADED // {self.sector_info['name']}", duration=3.0)
+        else:
+            self.load_sector("CERES", initial=True)
 
     @property
     def focal_length(self) -> float:
@@ -166,32 +177,84 @@ class Game:
         self.player.fuel -= tgt.fuel_cost
         self.sfx.play("jump")
         self.load_sector(tgt.dest_id, initial=False)
+        save_game(self.player, self.sector_id)
 
     def handle_docked_key(self, key):
         p = self.player
-        if key in (pygame.K_1, pygame.K_KP1) and p.credits >= 50 and p.fuel < p.max_fuel:
-            p.credits -= 50
-            p.fuel = p.max_fuel
+
+        if key in (pygame.K_TAB, pygame.K_LEFT, pygame.K_RIGHT):
+            self.dock_tab = "outfitting" if self.dock_tab == "services" else "services"
+            self.dock_msg = ""
             self.sfx.play("ui")
-        elif key in (pygame.K_2, pygame.K_KP2) and p.credits >= 100 and p.hull < p.max_hull:
-            p.credits -= 100
-            p.hull = p.max_hull
-            self.sfx.play("ui")
-        elif key in (pygame.K_3, pygame.K_KP3) and p.credits >= 150 and p.torpedoes < 6:
-            p.credits -= 150
-            p.torpedoes = min(6, p.torpedoes + 2)
-            self.sfx.play("ui")
-        elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            return
+
+        if key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+            save_game(self.player, self.sector_id)
             p.docked = False
             p.pos = self.station.pos + self.station.orient.forward * 360.0
-            # Keep right-handed orthonormal basis aligned with station exit vector
             p.orient.right = self.station.orient.right.copy()
             p.orient.up = self.station.orient.up.copy()
             p.orient.forward = self.station.orient.forward.copy()
             p.throttle = 0.35
-            p.vel = p.orient.forward * (config.PLAYER_MAX_SPEED * 0.35)
+            p.vel = p.orient.forward * (p.max_speed * 0.35)
             self.set_status("LAUNCH CLEARED // SAFE FLIGHT", duration=2.2)
             self.sfx.play("dock")
+            return
+
+        if self.dock_tab == "services":
+            if key in (pygame.K_1, pygame.K_KP1):
+                if p.fuel >= p.max_fuel:
+                    self.dock_msg = "REACTION MASS ALREADY FULL"
+                elif p.credits < 50:
+                    self.dock_msg = "INSUFFICIENT CREDITS (NEED 50 CR)"
+                else:
+                    p.credits -= 50
+                    p.fuel = p.max_fuel
+                    save_game(p, self.sector_id)
+                    self.dock_msg = "REACTION MASS REPLENISHED TO 100%"
+                self.sfx.play("ui")
+            elif key in (pygame.K_2, pygame.K_KP2):
+                if p.hull >= p.max_hull:
+                    self.dock_msg = "HULL PLATING ALREADY AT 100%"
+                elif p.credits < 100:
+                    self.dock_msg = "INSUFFICIENT CREDITS (NEED 100 CR)"
+                else:
+                    p.credits -= 100
+                    p.hull = p.max_hull
+                    save_game(p, self.sector_id)
+                    self.dock_msg = "HULL PLATING REPAIRED TO 100%"
+                self.sfx.play("ui")
+            elif key in (pygame.K_3, pygame.K_KP3):
+                if p.torpedoes >= p.max_torpedoes:
+                    self.dock_msg = "TORPEDO BAY ALREADY FULL"
+                elif p.credits < 150:
+                    self.dock_msg = "INSUFFICIENT CREDITS (NEED 150 CR)"
+                else:
+                    p.credits -= 150
+                    p.torpedoes = min(p.max_torpedoes, p.torpedoes + 2)
+                    save_game(p, self.sector_id)
+                    self.dock_msg = f"TORPEDO BAY REARMED ({p.torpedoes}/{p.max_torpedoes})"
+                self.sfx.play("ui")
+            elif key == pygame.K_s:
+                ok = save_game(p, self.sector_id)
+                self.dock_msg = "PILOT PROFILE SAVED" if ok else "SAVE FAILED"
+                self.sfx.play("ui")
+        else:
+            slot_keys = {
+                pygame.K_1: 0, pygame.K_KP1: 0,
+                pygame.K_2: 1, pygame.K_KP2: 1,
+                pygame.K_3: 2, pygame.K_KP3: 2,
+                pygame.K_4: 3, pygame.K_KP4: 3,
+                pygame.K_5: 4, pygame.K_KP5: 4,
+            }
+            if key in slot_keys:
+                idx = slot_keys[key]
+                if idx < len(UPGRADE_CATALOG):
+                    ok, msg = p.upgrade_system(UPGRADE_CATALOG[idx]["key"])
+                    self.dock_msg = msg
+                    if ok:
+                        save_game(p, self.sector_id)
+                    self.sfx.play("ui")
 
     def run(self):
         while True:
@@ -214,6 +277,19 @@ class Game:
                         continue
                     elif self.player.docked:
                         self.handle_docked_key(event.key)
+                    elif self.player.hull <= 0:
+                        if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                            saved = load_game()
+                            if saved and saved.get("sector_id") in SECTORS:
+                                self.load_sector(saved["sector_id"], initial=True)
+                                self.player.load_from_save(saved)
+                                self.set_status("RELOADED LAST SAVED PROFILE", duration=2.8)
+                            else:
+                                self.load_sector("CERES", initial=True)
+                        elif event.key == pygame.K_BACKSPACE:
+                            delete_save()
+                            self.load_sector("CERES", initial=True)
+                            self.set_status("NEW CAREER STARTED // CERES ORBIT", duration=2.8)
                     else:
                         if event.key == pygame.K_t:
                             self.cycle_target()
@@ -225,7 +301,7 @@ class Game:
                                 self.sfx.play("ui")
                         elif event.key == pygame.K_x:
                             if self.player.match_target_speed():
-                                self.set_status(f"MATCHED SPEED: {int(self.player.throttle * config.PLAYER_MAX_SPEED)} m/s", 1.8)
+                                self.set_status(f"MATCHED SPEED: {int(self.player.throttle * self.player.max_speed)} m/s", 1.8)
                                 self.sfx.play("ui")
                         elif event.key == pygame.K_j:
                             self.try_jump_gate()
@@ -233,8 +309,6 @@ class Game:
                             self.spawn_raider_wave(2)
                         elif event.key in (pygame.K_m, pygame.K_KP_PERIOD) and self.player.torpedoes > 0:
                             self.fire_torpedo()
-                        elif event.key == pygame.K_BACKSPACE and self.player.hull <= 0:
-                            self.load_sector("CERES", initial=True)
 
             if not self.paused and not self.player.docked and self.player.hull > 0:
                 self.update_flight(dt)
@@ -285,7 +359,7 @@ class Game:
 
         if fire_laser and not self.player.laser_overheated and self.player.fire_cooldown <= 0.0:
             self.player.fire_cooldown = 0.16
-            self.player.laser_heat = min(1.0, self.player.laser_heat + 0.075)
+            self.player.laser_heat = min(1.0, self.player.laser_heat + self.player.heat_per_shot)
             if self.player.laser_heat >= 1.0:
                 self.player.laser_overheated = True
 
@@ -301,7 +375,7 @@ class Game:
             to_tgt = normalize(tgt.pos - self.player.pos)
             dist = float(np.linalg.norm(tgt.pos - self.player.pos))
             if np.dot(self.player.orient.forward, to_tgt) > 0.90 and dist < 2600.0:
-                self.player.lock_progress = min(1.0, self.player.lock_progress + 0.75 * dt)
+                self.player.lock_progress = min(1.0, self.player.lock_progress + self.player.lock_rate * dt)
                 if self.player.lock_progress >= 1.0 and not self.player.was_locked:
                     self.player.was_locked = True
                     self.sfx.play("lock")
@@ -334,10 +408,12 @@ class Game:
         if docked:
             self.player.docked = True
             self.player.autopilot = False
+            self.dock_tab = "services"
+            self.dock_msg = "DOCKED // PROFILE AUTO-SAVED"
+            save_game(self.player, self.sector_id)
             self.sfx.play("dock")
             return
 
-        # Ship collisions with asteroids and station hull (outside docking corridor)
         for ent in self.entities:
             if not ent.alive or ent.kind not in ("asteroid", "station"):
                 continue
@@ -347,7 +423,7 @@ class Game:
             if ent.kind == "station":
                 local_rel = ent.orient.world_to_local(rel)
                 if local_rel[2] > 110.0 and math.hypot(local_rel[0], local_rel[1]) < 115.0:
-                    continue  # Inside docking corridor
+                    continue
                 min_dist = ent.radius * 0.82 + config.PLAYER_RADIUS
 
             if dist < min_dist and dist > 1e-4:
@@ -441,10 +517,16 @@ class Game:
         if self.paused:
             draw_pause_help_overlay(self.screen, self.font, self.small_font, self.sector_id, self.sector_info, self.width, self.height)
         elif self.player.docked:
-            draw_docked_overlay(self.screen, self.font, self.small_font, self.player, self.sector_info, self.width, self.height)
+            draw_docked_overlay(
+                self.screen, self.font, self.small_font,
+                self.player, self.sector_info, self.width, self.height,
+                dock_tab=self.dock_tab, dock_msg=self.dock_msg,
+            )
         elif self.player.hull <= 0:
-            over = self.font.render("HULL BREACH // SHIP DESTROYED - PRESS [BACKSPACE] TO RESTART", True, config.HUD_RED)
-            self.screen.blit(over, (self.width // 2 - over.get_width() // 2, self.height // 2 - 40))
+            over = self.font.render("HULL BREACH // SHIP DESTROYED", True, config.HUD_RED)
+            sub = self.small_font.render("[ENTER] RELOAD LAST SAVE   |   [BACKSPACE] START NEW CAREER", True, config.HUD_WHITE)
+            self.screen.blit(over, (self.width // 2 - over.get_width() // 2, self.height // 2 - 48))
+            self.screen.blit(sub, (self.width // 2 - sub.get_width() // 2, self.height // 2 - 16))
 
         pygame.display.flip()
 

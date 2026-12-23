@@ -4,6 +4,7 @@ import pygame
 import numpy as np
 import config
 from engine3d import project_point, project_local_point, clip_segment_near, normalize
+from upgrades import UPGRADE_CATALOG, MAX_UPGRADE_LEVEL, get_next_upgrade_cost
 
 
 def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, focal_length):
@@ -154,7 +155,6 @@ def draw_nav_compass(surface, small_font, player, width, height):
 def draw_hud(surface, font, small_font, player, entities, projectiles, sector_info, width, height, focal_length, msg_banner="", hit_marker_timer=0.0):
     cx, cy = width // 2, height // 2
 
-    # Gimbal assist cone indicator (subtle ring)
     gimbal_r = int(focal_length * math.tan(math.radians(config.PLAYER_LASER_GIMBAL_DEG)))
     pygame.draw.circle(surface, (28, 70, 52), (cx, cy), gimbal_r, 1)
 
@@ -163,7 +163,6 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx, cy - 14), (cx, cy - 5), 2)
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx, cy + 5), (cx, cy + 14), 2)
 
-    # Brief X hit-marker on confirmed laser/torpedo impact
     if hit_marker_timer > 0.0:
         for dx, dy in [(-1, -1), (1, -1), (-1, 1), (1, 1)]:
             pygame.draw.line(
@@ -229,7 +228,7 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
         f"SECTOR: {sector_info['name']}",
         f"VEL : {speed:04d} m/s{ab_tag}",
         f"THR : {int(player.throttle * 100):03d}%",
-        f"TORP: {player.torpedoes}   CR: {player.credits}",
+        f"TORP: {player.torpedoes}/{player.max_torpedoes}   CR: {player.credits}",
     ]
     for i, line in enumerate(left_lines):
         surf = small_font.render(line, True, config.HUD_WHITE if i == 0 else config.HUD_PRIMARY)
@@ -246,7 +245,7 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
 
     base_y = height - 110
     draw_bar(18, base_y, "SHLD", player.shield / player.max_shield, config.HUD_CYAN)
-    draw_bar(18, base_y + 22, "HULL", player.hull / player.max_hull, config.HUD_PRIMARY if player.hull > 35 else config.HUD_RED)
+    draw_bar(18, base_y + 22, "HULL", player.hull / player.max_hull, config.HUD_PRIMARY if (player.hull / player.max_hull) > 0.35 else config.HUD_RED)
     draw_bar(18, base_y + 44, "MASS", player.fuel / player.max_fuel, config.HUD_AMBER)
     heat_col = config.HUD_RED if player.laser_overheated else config.HUD_AMBER
     draw_bar(18, base_y + 66, "HEAT", player.laser_heat, heat_col)
@@ -291,11 +290,11 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("  [R / F] or [KP+ / KP-] or [KP5]          : Throttle Up / Down", config.HUD_PRIMARY, small_font),
         ("  [X] : Match Target Speed   [SHIFT] : Fine-Aim   [TAB] : Torch Boost", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
-        ("NAVIGATION COMPUTER & ORBITAL TRANSIT GATES:", config.HUD_AMBER, small_font),
-        ("  [N] : Cycle Nav-Computer Waypoints (Station <-> Transit Gates)", config.HUD_CYAN, small_font),
-        ("  [C] : Engage / Disengage Nav-Computer Auto-Pilot to Locked Target", config.HUD_CYAN, small_font),
+        ("NAVIGATION, DOCKING & OUTFITTING:", config.HUD_AMBER, small_font),
+        ("  [N] : Cycle Waypoints (Station / Gates)   [C] : Nav Auto-Pilot", config.HUD_CYAN, small_font),
         ("  [J] : Engage Transit Burn when within 260m of a Transit Gate", config.HUD_CYAN, small_font),
-        ("  * Center Ring Dot: Solid = Target Ahead | Hollow = Target Behind", config.HUD_WHITE, small_font),
+        ("  * While Docked: Press [TAB] to switch SERVICES <-> OUTFITTING", config.HUD_WHITE, small_font),
+        ("  * Progress auto-saves at stations and transit jumps (save.json)", config.HUD_WHITE, small_font),
         ("", config.HUD_WHITE, small_font),
         ("WEAPONS & UTILITY (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
         ("  [T] : Cycle Combat/All Targets   [SPACE / KP0] : Gimbaled Lasers", config.HUD_PRIMARY, small_font),
@@ -311,26 +310,71 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
             surface.blit(s, (bx + 24, by + 18 + i * 21))
 
 
-def draw_docked_overlay(surface, font, small_font, player, sector_info, width, height):
-    box_w, box_h = 580, 340
+def draw_docked_overlay(surface, font, small_font, player, sector_info, width, height, dock_tab="services", dock_msg=""):
+    box_w = min(700, width - 40)
+    box_h = min(460, height - 40)
     bx, by = (width - box_w) // 2, (height - box_h) // 2
     pygame.draw.rect(surface, (8, 16, 22), (bx, by, box_w, box_h))
     pygame.draw.rect(surface, config.HUD_CYAN, (bx, by, box_w, box_h), 2)
 
-    lines = [
-        (f"{sector_info['station'].upper()} // DOCKING BAY", config.HUD_CYAN, font),
-        ("--------------------------------------------------", config.HUD_DIM, small_font),
-        (f"ACCOUNT BALANCE : {player.credits} CR   |   CONFIRMED KILLS: {player.kills}", config.HUD_WHITE, small_font),
-        (f"HULL INTEGRITY  : {int(player.hull)}/{int(player.max_hull)}   |   REACTION MASS: {int(player.fuel)}%", config.HUD_PRIMARY, small_font),
-        (f"TORPEDO BAY     : {player.torpedoes}/6", config.HUD_AMBER, small_font),
-        ("", config.HUD_WHITE, small_font),
-        ("[1] REFUEL REACTION MASS TO 100%       (50 CR)", config.HUD_PRIMARY, small_font),
-        ("[2] REPAIR HULL PLATING TO 100%       (100 CR)", config.HUD_PRIMARY, small_font),
-        ("[3] REARM GUIDED TORPEDOES (+2)       (150 CR)", config.HUD_PRIMARY, small_font),
-        ("", config.HUD_WHITE, small_font),
-        ("[ENTER] LAUNCH BACK INTO ORBIT", config.HUD_CYAN, font),
-    ]
-    for i, (txt, col, fnt) in enumerate(lines):
-        if txt:
-            s = fnt.render(txt, True, col)
-            surface.blit(s, (bx + 26, by + 22 + i * 26))
+    title = font.render(f"{sector_info['station'].upper()} // STATION TERMINAL", True, config.HUD_CYAN)
+    surface.blit(title, (bx + 24, by + 18))
+
+    # Tabs header
+    svc_col = config.HUD_WHITE if dock_tab == "services" else config.HUD_DIM
+    out_col = config.HUD_WHITE if dock_tab == "outfitting" else config.HUD_DIM
+    svc_lbl = "[ SERVICES ]" if dock_tab == "services" else "  SERVICES  "
+    out_lbl = "[ OUTFITTING ]" if dock_tab == "outfitting" else "  OUTFITTING  "
+    tab_line = small_font.render(f"{svc_lbl}    {out_lbl}        (PRESS [TAB] TO SWITCH)", True, config.HUD_AMBER)
+    surface.blit(small_font.render(svc_lbl, True, svc_col), (bx + 24, by + 48))
+    surface.blit(small_font.render(out_lbl, True, out_col), (bx + 150, by + 48))
+    surface.blit(small_font.render("(PRESS [TAB] TO SWITCH)", True, config.HUD_AMBER), (bx + 310, by + 48))
+
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 72), (bx + box_w - 20, by + 72), 1)
+
+    status_1 = f"CREDITS: {player.credits} CR   |   KILLS: {player.kills}   |   MAX SPD: {int(player.max_speed)} m/s"
+    status_2 = f"HULL: {int(player.hull)}/{int(player.max_hull)}   |   SHLD: {int(player.shield)}/{int(player.max_shield)}   |   MASS: {int(player.fuel)}%   |   TORP: {player.torpedoes}/{player.max_torpedoes}"
+    surface.blit(small_font.render(status_1, True, config.HUD_WHITE), (bx + 24, by + 82))
+    surface.blit(small_font.render(status_2, True, config.HUD_PRIMARY), (bx + 24, by + 104))
+
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 130), (bx + box_w - 20, by + 130), 1)
+
+    y = by + 144
+    if dock_tab == "services":
+        rows = [
+            ("[1] REFUEL REACTION MASS TO 100%", "50 CR", config.HUD_PRIMARY),
+            ("[2] REPAIR HULL PLATING TO 100%", "100 CR", config.HUD_PRIMARY),
+            (f"[3] REARM GUIDED TORPEDOES (+2, MAX {player.max_torpedoes})", "150 CR", config.HUD_PRIMARY),
+            ("[S] SAVE PILOT PROFILE (save.json)", "AUTO-SAVED", config.HUD_CYAN),
+        ]
+        for left_txt, right_txt, col in rows:
+            s_l = small_font.render(left_txt, True, col)
+            s_r = small_font.render(right_txt, True, config.HUD_AMBER)
+            surface.blit(s_l, (bx + 24, y))
+            surface.blit(s_r, (bx + box_w - s_r.get_width() - 24, y))
+            y += 32
+    else:
+        for idx, item in enumerate(UPGRADE_CATALOG, start=1):
+            key = item["key"]
+            lvl = player.upgrades[key]
+            pips = "#" * lvl + "-" * (MAX_UPGRADE_LEVEL - lvl)
+            cost = get_next_upgrade_cost(key, lvl)
+            cost_txt = "MAXED" if cost is None else f"{cost} CR"
+            affordable = (cost is not None) and (player.credits >= cost)
+            col = config.HUD_PRIMARY if affordable else (config.HUD_CYAN if cost is None else config.HUD_DIM)
+
+            line_top = f"[{idx}] {item['name']}  [{pips}] LV {lvl}/{MAX_UPGRADE_LEVEL}"
+            surface.blit(small_font.render(line_top, True, col), (bx + 24, y))
+            c_surf = small_font.render(cost_txt, True, config.HUD_AMBER if cost is not None else config.HUD_CYAN)
+            surface.blit(c_surf, (bx + box_w - c_surf.get_width() - 24, y))
+
+            desc_surf = small_font.render(f"    {item['desc']}", True, config.HUD_DIM)
+            surface.blit(desc_surf, (bx + 24, y + 18))
+            y += 44
+
+    if dock_msg:
+        m_surf = small_font.render(f"> {dock_msg}", True, config.HUD_AMBER)
+        surface.blit(m_surf, (bx + 24, by + box_h - 66))
+
+    launch_surf = font.render("[ENTER] LAUNCH BACK INTO ORBIT", True, config.HUD_CYAN)
+    surface.blit(launch_surf, (bx + 24, by + box_h - 36))

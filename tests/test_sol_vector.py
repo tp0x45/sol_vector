@@ -1,7 +1,11 @@
 import math
+import tempfile
+from pathlib import Path
 import numpy as np
 from engine3d import Orientation, clip_segment_near, segment_sphere_hit, normalize
 from entities import PlayerShip, CoriolisStation, EnemyRaider
+from upgrades import compute_ship_stats, get_next_upgrade_cost, MAX_UPGRADE_LEVEL
+from save_system import save_game, load_game, delete_save
 import config
 
 
@@ -10,11 +14,9 @@ def test_orientation_stays_right_handed_and_orthonormal():
     o.pitch(0.7)
     o.yaw(-1.1)
     o.roll(0.45)
-    # Check unit lengths
     assert abs(np.linalg.norm(o.right) - 1.0) < 1e-6
     assert abs(np.linalg.norm(o.up) - 1.0) < 1e-6
     assert abs(np.linalg.norm(o.forward) - 1.0) < 1e-6
-    # Check right-handedness: cross(right, up) == forward
     assert np.allclose(np.cross(o.right, o.up), o.forward, atol=1e-6)
 
 
@@ -27,8 +29,6 @@ def test_clip_segment_near_plane():
     assert abs(c1[2] - 1.0) < 1e-6
     assert abs(c1[1] - 6.0) < 1e-6
     assert np.allclose(c2, p2)
-
-    # Completely behind near plane
     assert clip_segment_near(np.array([0.0, 0.0, -5.0]), np.array([1.0, 1.0, 0.5]), near_clip=1.0) is None
 
 
@@ -43,7 +43,6 @@ def test_segment_sphere_hit():
 def test_gimbal_aim_assists_within_cone():
     player = PlayerShip()
     player.pos = np.array([0.0, 0.0, 0.0])
-    # Place enemy 3 degrees off-axis (inside 6.5 deg gimbal cone)
     angle = math.radians(3.0)
     enemy = EnemyRaider("Test Raider", pos=(math.sin(angle) * 500.0, 0.0, math.cos(angle) * 500.0))
     player.target = enemy
@@ -52,7 +51,6 @@ def test_gimbal_aim_assists_within_cone():
     expected = normalize(enemy.pos - player.pos)
     assert np.allclose(aim, expected, atol=1e-5)
 
-    # Place enemy 20 degrees off-axis (outside gimbal cone)
     far_angle = math.radians(20.0)
     enemy.pos = np.array([math.sin(far_angle) * 500.0, 0.0, math.cos(far_angle) * 500.0])
     aim_far = player.compute_gimbal_dir(player.pos)
@@ -65,13 +63,12 @@ def test_match_target_speed():
     enemy.vel = np.array([0.0, 0.0, 210.0])
     player.target = enemy
     assert player.match_target_speed() is True
-    assert abs(player.throttle - (210.0 / config.PLAYER_MAX_SPEED)) < 1e-6
+    assert abs(player.throttle - (210.0 / player.max_speed)) < 1e-6
 
 
 def test_coriolis_docking_conditions():
     station = CoriolisStation(pos=(0.0, 0.0, 0.0))
     player = PlayerShip()
-    # Station faces -Z by default (yaw(pi))
     player.pos = station.pos + station.orient.forward * 200.0
     player.orient.forward = -station.orient.forward.copy()
     player.vel = player.orient.forward * 50.0
@@ -79,8 +76,67 @@ def test_coriolis_docking_conditions():
     assert ok is True
     assert "ENGAGED" in msg
 
-    # Too fast
     player.vel = player.orient.forward * 120.0
     ok_fast, msg_fast = station.check_docking(player)
     assert ok_fast is False
     assert "REDUCE SPEED" in msg_fast
+
+
+def test_ship_upgrades_and_credit_checks():
+    player = PlayerShip()
+    player.credits = 5000
+    base_shield = player.max_shield
+    base_speed = player.max_speed
+
+    ok, msg = player.upgrade_system("shields")
+    assert ok is True
+    assert player.upgrades["shields"] == 2
+    assert player.max_shield == base_shield + 35.0
+    assert player.shield == base_shield + 35.0
+
+    ok_th, _ = player.upgrade_system("thrusters")
+    assert ok_th is True
+    assert player.max_speed == base_speed + 45.0
+    assert player.fuel_burn_mult < 1.0
+
+    # Insufficient credits check
+    player.credits = 10
+    ok_fail, msg_fail = player.upgrade_system("cooling")
+    assert ok_fail is False
+    assert "INSUFFICIENT" in msg_fail
+
+    # Max level check
+    assert get_next_upgrade_cost("shields", MAX_UPGRADE_LEVEL) is None
+    stats_max = compute_ship_stats({"torpedo_bay": MAX_UPGRADE_LEVEL})
+    assert stats_max["max_torpedoes"] == 12
+
+
+def test_save_and_load_roundtrip():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        save_path = Path(tmpdir) / "save.json"
+        p1 = PlayerShip()
+        p1.credits = 3400
+        p1.kills = 7
+        p1.upgrade_system("hull_armor")
+        p1.upgrade_system("torpedo_bay")
+        p1.torpedoes = 7
+        p1.fuel = 68.5
+
+        assert save_game(p1, "VESTA", path=save_path) is True
+        loaded = load_game(path=save_path)
+        assert loaded is not None
+        assert loaded["sector_id"] == "VESTA"
+
+        p2 = PlayerShip()
+        p2.load_from_save(loaded)
+        assert p2.credits == p1.credits
+        assert p2.kills == 7
+        assert p2.upgrades["hull_armor"] == 2
+        assert p2.upgrades["torpedo_bay"] == 2
+        assert p2.max_hull == config.PLAYER_MAX_HULL + 40.0
+        assert p2.max_torpedoes == 8
+        assert p2.torpedoes == 7
+        assert abs(p2.fuel - 68.5) < 1e-5
+
+        assert delete_save(path=save_path) is True
+        assert load_game(path=save_path) is None

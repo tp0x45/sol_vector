@@ -9,7 +9,7 @@
 
 Every ton of steel, water, and reaction mass moves along the narrow orbital lanes between **Earth/Luna**, **Mars**, the **Main Asteroid Belt**, and the **moons of Jupiter**. There are no alien wormholes—only octagonal **Orbital Transit Beacons** anchored at Lagrange points and transfer windows, guiding ships through the dark between stations.
 
-You command a light interceptor-corvette out of **Ceres Orbital Hub**. Pirate syndicates and rogue Belt raiders have begun blockading the refinery spurs around **Vesta** and running ambushes through the **Eros Asteroid Labyrinth**, cutting off critical shipments bound for **Ganymede** and **Europa**. Your orders are simple: keep the transit lanes open, manage your reaction mass carefully, dock to rearm and repair, and survive the outer dark.
+You command a light interceptor-corvette out of **Ceres Orbital Hub**. Pirate syndicates and rogue Belt raiders have begun blockading the refinery spurs around **Vesta** and running ambushes through the **Eros Asteroid Labyrinth**, cutting off critical shipments bound for **Ganymede** and **Europa**. Your orders are simple: keep the transit lanes open, upgrade your hull and systems at orbital stations, and survive the outer dark.
 
 ---
 
@@ -34,9 +34,9 @@ Unlike flat 2D radars, your scanner projects a tilted horizontal reference plane
 * **Gimbal Assist Ring:** When a hostile target's white lead-prediction circle falls inside the subtle inner reticle ring (`6.5°`), your twin pulse lasers automatically converge onto the target's intercept vector.
 
 ### 3. Ship Telemetry & Status Bars (Bottom-Left)
-* **`SHLD` (Cyan):** Deflector shield charge. Regenerates automatically at `3.5%/s` between hits.
+* **`SHLD` (Cyan):** Deflector shield charge. Regenerates automatically between hits (upgradeable at stations).
 * **`HULL` (Green/Red):** Structural hull integrity. If `HULL` reaches `0%`, your ship suffers a fatal breach.
-* **`MASS` (Amber):** Reaction mass reserves for your fusion torch drive. Every throttle burn and Transit Gate jump consumes `MASS`. If `MASS` hits `0%`, your engines cut out and you drift on inertia.
+* **`MASS` (Amber):** Reaction mass reserves for your fusion torch drive. Every throttle burn and Transit Gate jump consumes `MASS`.
 * **`HEAT` (Amber/Red):** Pulse laser thermal load. Sustained fire builds heat; hitting `100%` triggers a thermal lockout until barrels cool back below `25%`.
 
 ---
@@ -54,28 +54,32 @@ The Solar System is structured as a network of **7 orbital sectors** linked by *
 
 ---
 
-## PART IV: DOCKING & STATION OPERATIONS
+## PART IV: DOCKING, OUTFITTING & PILOT PROFILES
 
-Every sector contains a rotating **Coriolis-class orbital station** where you can replenish reaction mass, weld hull plating, and reload torpedoes.
+Every sector contains a rotating **Coriolis-class orbital station** where you can service your craft and install permanent hardware upgrades.
 
 ![Coriolis Station Docking Procedure](docs/images/docking_guide.png)
 
-### Manual & Assisted Docking Checklist
-1. Press **`N`** until the sector station (e.g., *Ceres Orbital Hub*) is targeted in **cyan**.
-2. Approach the front face bearing the rotating rectangular **mail-slot** entrance.
-3. Align your nose straight into the docking corridor (`W/S/Q/E`) and throttle down (`F` or `KP-`) to **`85 m/s` or slower**—or press **`C`** to let the Nav-Computer fly the final approach automatically.
-4. Once inside the corridor at safe speed, docking clamps engage automatically and open the **Station Service Terminal**:
-   * **`1` (or `KP1`):** Refuel Reaction Mass to 100% (`50 CR`)
-   * **`2` (or `KP2`):** Repair Hull Plating to 100% (`100 CR`)
-   * **`3` (or `KP3`):** Rearm +2 Guided Torpedoes (`150 CR`)
-   * **`Enter`:** Release clamps and launch back into orbit
+### Station Terminal Tabs (`TAB` to switch)
+* **`[ SERVICES ]` Tab:**
+  * **`1`:** Refuel Reaction Mass to 100% (`50 CR`)
+  * **`2`:** Repair Hull Plating to 100% (`100 CR`)
+  * **`3`:** Rearm +2 Guided Torpedoes (`150 CR`, up to bay capacity)
+  * **`S`:** Manually save your pilot profile (`~/.local/share/sol_vector/save.json`)
+* **`[ OUTFITTING ]` Tab (Levels 1–4):**
+  * **`1` Deflector Matrix:** Raises shield capacity (`+35/lv`) and recharge rate (`+1.5/s`).
+  * **`2` Fusion Torch Drive:** Increases top speed (`+45 m/s`) and cuts reaction mass consumption.
+  * **`3` Thermal Laser Sinks:** Faster barrel cooling and reduced heat per pulse.
+  * **`4` Extended Torpedo Bay:** Expands capacity (`6 -> 8 -> 10 -> 12`) and accelerates lock-on.
+  * **`5` Composite Hull Plating:** Reinforces structural hull integrity (`+40/lv`).
+* **Auto-Save:** Your credits, sector, ship condition, and installed upgrades are saved automatically whenever you dock, make a purchase, or transit between sectors. If destroyed, press **`Enter`** to reload your last save or **`Backspace`** to start a new career.
 
 ---
 
 ## PART V: COMBAT DOCTRINE
 
 * **Gimbaled Pulse Lasers (`Space` / `KP0`):** Keep the enemy's **white lead-prediction circle** inside the inner gimbal ring (`6.5°`). Hold **`Shift`** for fine-aim precision, and press **`X`** to match your target's speed so you can stay on their tail.
-* **Guided Torpedoes (`M` / `KP.`):** Keep a targeted Raider centered in front of your nose within `2,600 m`. An amber lock ring will shrink onto the target and turn **red** with an audio chime (`TORPEDO LOCKED [M]`). A single guided torpedo (`65` damage) destroys a standard Belt Raider.
+* **Guided Torpedoes (`M` / `KP.`):** Keep a targeted Raider centered in front of your nose within `2,600 m`. An amber lock ring will shrink onto the target and turn **red** with an audio chime (`TORPEDO LOCKED [M]`).
 
 ---
 
@@ -97,6 +101,7 @@ Every sector contains a rotating **Coriolis-class orbital station** where you ca
 | **Nav-Computer** | `N` | — | Cycle navigation waypoints (Station & Transit Gates) |
 | **Nav Auto-Pilot** | `C` | — | Toggle automated alignment & approach to target |
 | **Transit Jump** | `J` | — | Jump to destination sector (within `260 m` of Gate) |
+| **Station Tabs** | `Tab` / `Left` / `Right` | — | Switch between Services and Outfitting while docked |
 | **Display Mode** | `F11` | — | Cycle `800×600`, `1024×768`, and `1280×960` |
 | **Combat Drill** | `P` | — | Spawn 2 additional Belt Raiders in current sector |
-| **Restart / Quit** | `Backspace` / `Esc` | — | Restart after hull breach / Exit game |
+| **Reload / New / Quit** | `Enter` / `Backspace` / `Esc` | — | Reload save or new career on breach / Exit game |

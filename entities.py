@@ -10,6 +10,13 @@ from engine3d import (
     create_asteroid_mesh,
 )
 import config
+from upgrades import (
+    default_upgrades,
+    sanitize_upgrades,
+    compute_ship_stats,
+    get_next_upgrade_cost,
+    CATALOG_BY_KEY,
+)
 
 
 class PlayerShip:
@@ -26,17 +33,28 @@ class PlayerShip:
         self._smooth_roll = 0.0
         self._smooth_yaw = 0.0
 
-        self.hull = config.PLAYER_MAX_HULL
+        self.upgrades = default_upgrades()
         self.max_hull = config.PLAYER_MAX_HULL
-        self.shield = config.PLAYER_MAX_SHIELD
         self.max_shield = config.PLAYER_MAX_SHIELD
-        self.fuel = config.PLAYER_MAX_FUEL
         self.max_fuel = config.PLAYER_MAX_FUEL
+        self.shield_regen = 3.5
+        self.max_speed = config.PLAYER_MAX_SPEED
+        self.fuel_burn_mult = 1.0
+        self.heat_per_shot = 0.075
+        self.cool_rate = 0.42
+        self.cool_rate_overheat = 0.28
+        self.max_torpedoes = 6
+        self.lock_rate = 0.75
+        self.apply_upgrades()
+
+        self.hull = self.max_hull
+        self.shield = self.max_shield
+        self.fuel = self.max_fuel
 
         self.laser_heat = 0.0
         self.laser_overheated = False
         self.fire_cooldown = 0.0
-        self.torpedoes = 6
+        self.torpedoes = self.max_torpedoes
         self.credits = 1250
         self.kills = 0
 
@@ -46,11 +64,58 @@ class PlayerShip:
         self.docked = False
         self.autopilot = False
 
+    def apply_upgrades(self):
+        stats = compute_ship_stats(self.upgrades)
+        self.max_hull = stats["max_hull"]
+        self.max_shield = stats["max_shield"]
+        self.shield_regen = stats["shield_regen"]
+        self.max_speed = stats["max_speed"]
+        self.fuel_burn_mult = stats["fuel_burn_mult"]
+        self.heat_per_shot = stats["heat_per_shot"]
+        self.cool_rate = stats["cool_rate"]
+        self.cool_rate_overheat = stats["cool_rate_overheat"]
+        self.max_torpedoes = stats["max_torpedoes"]
+        self.lock_rate = stats["lock_rate"]
+
+    def upgrade_system(self, key: str) -> tuple[bool, str]:
+        if key not in CATALOG_BY_KEY:
+            return False, "UNKNOWN SYSTEM"
+        cur_lvl = self.upgrades[key]
+        cost = get_next_upgrade_cost(key, cur_lvl)
+        if cost is None:
+            return False, f"{CATALOG_BY_KEY[key]['name']} ALREADY AT MAX LEVEL"
+        if self.credits < cost:
+            return False, f"INSUFFICIENT CREDITS ({self.credits} < {cost} CR)"
+
+        prev_max_hull = self.max_hull
+        prev_max_shield = self.max_shield
+
+        self.credits -= cost
+        self.upgrades[key] = cur_lvl + 1
+        self.apply_upgrades()
+
+        if self.max_hull > prev_max_hull:
+            self.hull = min(self.max_hull, self.hull + (self.max_hull - prev_max_hull))
+        if self.max_shield > prev_max_shield:
+            self.shield = min(self.max_shield, self.shield + (self.max_shield - prev_max_shield))
+
+        return True, f"INSTALLED {CATALOG_BY_KEY[key]['name']} LV.{self.upgrades[key]}"
+
+    def load_from_save(self, data: dict):
+        self.upgrades = sanitize_upgrades(data.get("upgrades"))
+        self.apply_upgrades()
+        self.credits = max(0, int(data.get("credits", 1250)))
+        self.kills = max(0, int(data.get("kills", 0)))
+        self.hull = float(np.clip(data.get("hull", self.max_hull), 1.0, self.max_hull))
+        self.shield = float(np.clip(data.get("shield", self.max_shield), 0.0, self.max_shield))
+        self.fuel = float(np.clip(data.get("fuel", self.max_fuel), 0.0, self.max_fuel))
+        self.torpedoes = int(np.clip(data.get("torpedoes", self.max_torpedoes), 0, self.max_torpedoes))
+
     def match_target_speed(self) -> bool:
         if not self.target or not self.target.alive:
             return False
         tgt_speed = float(np.linalg.norm(self.target.vel))
-        self.throttle = float(np.clip(tgt_speed / config.PLAYER_MAX_SPEED, 0.0, 1.0))
+        self.throttle = float(np.clip(tgt_speed / self.max_speed, 0.0, 1.0))
         return True
 
     def compute_gimbal_dir(self, muzzle_pos: np.ndarray) -> np.ndarray:
@@ -104,10 +169,10 @@ class PlayerShip:
 
         self.afterburner = controls["afterburner"] and self.fuel > 0.5 and self.throttle > 0.1
 
-        max_spd = config.PLAYER_MAX_SPEED * (config.PLAYER_AFTERBURNER_MULT if self.afterburner else 1.0)
+        max_spd = self.max_speed * (config.PLAYER_AFTERBURNER_MULT if self.afterburner else 1.0)
         desired_vel = self.orient.forward * (self.throttle * max_spd)
 
-        burn_rate = (0.10 * self.throttle) + (1.35 if self.afterburner else 0.0)
+        burn_rate = ((0.10 * self.throttle) + (1.35 if self.afterburner else 0.0)) * self.fuel_burn_mult
         if self.fuel > 0.0:
             self.fuel = max(0.0, self.fuel - burn_rate * dt)
             accel = config.PLAYER_ACCEL * (1.8 if self.afterburner else 1.0)
@@ -123,9 +188,9 @@ class PlayerShip:
         self.pos += self.vel * dt
 
         if self.shield < self.max_shield:
-            self.shield = min(self.max_shield, self.shield + 3.5 * dt)
+            self.shield = min(self.max_shield, self.shield + self.shield_regen * dt)
 
-        cool_rate = 0.28 if self.laser_overheated else 0.42
+        cool_rate = self.cool_rate_overheat if self.laser_overheated else self.cool_rate
         self.laser_heat = max(0.0, self.laser_heat - cool_rate * dt)
         if self.laser_overheated and self.laser_heat <= 0.25:
             self.laser_overheated = False
@@ -138,7 +203,6 @@ class PlayerShip:
             rel = self.pos - tgt.pos
             local_rel = tgt.orient.world_to_local(rel)
             if local_rel[2] < 120.0:
-                # Approach around the station before lining up with the mail-slot
                 side = normalize(np.array([local_rel[0], local_rel[1], 0.0]))
                 if np.linalg.norm(side) < 0.1:
                     side = np.array([1.0, 0.0, 0.0])
@@ -164,7 +228,7 @@ class PlayerShip:
         elif dist > 350.0:
             self.throttle = 0.35
         else:
-            self.throttle = 0.16
+            self.throttle = min(0.16, 70.0 / self.max_speed)
 
     def apply_damage(self, amount: float):
         if self.shield > 0:
