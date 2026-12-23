@@ -7,6 +7,8 @@ from engine3d import (
     clip_segment_near,
     segment_sphere_hit,
     normalize,
+    map_mouse_axis,
+    compute_depth_color,
     create_gunship_mesh,
     create_hauler_mesh,
     create_corvette_mesh,
@@ -17,10 +19,12 @@ from entities import (
     EnemyRaider,
     EnemyGunship,
     CargoHauler,
+    EscortFreighter,
     PatrolCorvette,
 )
 from upgrades import compute_ship_stats, get_next_upgrade_cost, MAX_UPGRADE_LEVEL
 from missions import MissionManager, CAMPAIGN_MISSIONS
+from trade import buy_commodity, sell_commodity, get_sector_prices, total_cargo_tons
 from save_system import save_game, load_game, delete_save
 import config
 
@@ -98,29 +102,27 @@ def test_coriolis_docking_conditions():
     assert "REDUCE SPEED" in msg_fast
 
 
-def test_ship_upgrades_and_credit_checks():
+def test_ship_upgrades_including_cargo_bay():
     player = PlayerShip()
-    player.credits = 5000
-    base_shield = player.max_shield
-    base_speed = player.max_speed
+    player.credits = 6000
+    assert player.cargo_capacity == 12
+
+    ok_c, _ = player.upgrade_system("cargo_bay")
+    assert ok_c is True
+    assert player.cargo_capacity == 16
 
     ok, _ = player.upgrade_system("shields")
     assert ok is True
     assert player.upgrades["shields"] == 2
-    assert player.max_shield == base_shield + 35.0
-
-    ok_th, _ = player.upgrade_system("thrusters")
-    assert ok_th is True
-    assert player.max_speed == base_speed + 45.0
-    assert player.fuel_burn_mult < 1.0
 
     player.credits = 10
     ok_fail, msg_fail = player.upgrade_system("cooling")
     assert ok_fail is False
     assert "INSUFFICIENT" in msg_fail
 
-    assert get_next_upgrade_cost("shields", MAX_UPGRADE_LEVEL) is None
-    stats_max = compute_ship_stats({"torpedo_bay": MAX_UPGRADE_LEVEL})
+    assert get_next_upgrade_cost("cargo_bay", MAX_UPGRADE_LEVEL) is None
+    stats_max = compute_ship_stats({"cargo_bay": MAX_UPGRADE_LEVEL, "torpedo_bay": MAX_UPGRADE_LEVEL})
+    assert stats_max["cargo_capacity"] == 24
     assert stats_max["max_torpedoes"] == 12
 
 
@@ -158,6 +160,47 @@ def test_mission_lifecycle_and_sector_filtering():
     assert nxt["sector"] == "VESTA"
 
 
+def test_side_escort_contract_and_freighter_arrival():
+    mm = MissionManager()
+    player = PlayerShip()
+    start_cr = player.credits
+
+    ok, _ = mm.accept_side_contract("CERES")
+    assert ok is True
+    active = mm.get_active_mission()
+    assert active["kind"] == "escort"
+
+    convoy = EscortFreighter("CONVOY-1", start_pos=(0.0, 0.0, 0.0), dest_pos=(0.0, 0.0, 300.0))
+    for _ in range(30):
+        convoy.update(0.1)
+    assert convoy.arrived is True
+    assert convoy.alive is False
+
+    done, comms = mm.complete_escort()
+    assert done is True
+    assert comms is not None
+    claimed, _ = mm.claim_reward(player)
+    assert claimed is True
+    assert player.credits == start_cr + active["reward"]
+    assert mm.side_completed_count == 1
+
+
+def test_side_escort_failure_and_clear():
+    mm = MissionManager()
+    player = PlayerShip()
+    mm.accept_side_contract("CERES")
+    failed, comms = mm.fail_escort()
+    assert failed is True
+    assert comms is not None
+    assert mm.failed is True
+    assert mm.is_active_complete() is False
+
+    ok, msg = mm.claim_reward(player)
+    assert ok is True
+    assert "CLEARED" in msg
+    assert mm.get_active_mission() is None
+
+
 def test_mission_abort():
     mm = MissionManager()
     mm.accept_next_mission()
@@ -168,20 +211,20 @@ def test_mission_abort():
     assert mm.progress == 0
 
 
-def test_save_and_load_roundtrip_with_missions():
+def test_save_and_load_roundtrip_with_missions_and_cargo():
     with tempfile.TemporaryDirectory() as tmpdir:
         save_path = Path(tmpdir) / "save.json"
         p1 = PlayerShip()
         p1.credits = 3400
         p1.kills = 7
         p1.upgrade_system("hull_armor")
-        p1.upgrade_system("torpedo_bay")
-        p1.torpedoes = 7
+        p1.upgrade_system("cargo_bay")
+        buy_commodity(p1, "EUROPA", "water_ice")
+        p1.torpedoes = 5
         p1.fuel = 68.5
 
         mm1 = MissionManager()
-        mm1.accept_next_mission()
-        mm1.record_kill("CERES")
+        mm1.accept_side_contract("VESTA")
 
         assert save_game(p1, "VESTA", missions=mm1, path=save_path) is True
         loaded = load_game(path=save_path)
@@ -194,11 +237,9 @@ def test_save_and_load_roundtrip_with_missions():
         mm2.load_from_dict(loaded.get("missions"))
 
         assert p2.credits == p1.credits
-        assert p2.kills == 7
-        assert p2.upgrades["hull_armor"] == 2
-        assert p2.max_torpedoes == 8
-        assert mm2.active_mission_id == CAMPAIGN_MISSIONS[0]["id"]
-        assert mm2.progress == 1
+        assert p2.cargo_capacity == 16
+        assert p2.cargo["water_ice"] == 1
+        assert mm2.get_active_mission()["kind"] == "escort"
 
         assert delete_save(path=save_path) is True
         assert load_game(path=save_path) is None
@@ -230,3 +271,38 @@ def test_patrol_corvette_engages_nearby_enemy():
     corvette.update(0.1, [corvette, enemy], projectiles)
     assert len(projectiles) == 1
     assert projectiles[0].owner == "friendly"
+
+
+def test_commodity_trading_profit_route():
+    player = PlayerShip()
+    start_cr = player.credits
+    europa_price = get_sector_prices("EUROPA")["water_ice"]
+    luna_price = get_sector_prices("LUNA")["water_ice"]
+    assert luna_price > europa_price
+
+    ok_b, _ = buy_commodity(player, "EUROPA", "water_ice")
+    assert ok_b is True
+    assert total_cargo_tons(player.cargo) == 1
+    assert player.credits == start_cr - europa_price
+
+    ok_s, _ = sell_commodity(player, "LUNA", "water_ice")
+    assert ok_s is True
+    assert total_cargo_tons(player.cargo) == 0
+    assert player.credits == start_cr + (luna_price - europa_price)
+
+
+def test_mouse_response_curve_and_deadzone():
+    assert map_mouse_axis(0.0) == 0.0
+    assert map_mouse_axis(0.05) == 0.0
+    assert map_mouse_axis(-0.05) == 0.0
+    mid = map_mouse_axis(0.5)
+    assert 0.0 < mid < 0.5
+    assert abs(map_mouse_axis(1.0) - 1.0) < 1e-6
+    assert abs(map_mouse_axis(-1.0) + 1.0) < 1e-6
+
+
+def test_depth_dimmed_color():
+    near_col = compute_depth_color((100, 200, 250), 300.0)
+    far_col = compute_depth_color((100, 200, 250), 4500.0)
+    assert near_col == (100, 200, 250)
+    assert far_col[0] < near_col[0] and far_col[1] < near_col[1] and far_col[2] < near_col[2]

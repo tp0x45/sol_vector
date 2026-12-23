@@ -5,6 +5,7 @@ import numpy as np
 import config
 from engine3d import project_point, project_local_point, clip_segment_near, normalize, compute_depth_color
 from upgrades import UPGRADE_CATALOG, MAX_UPGRADE_LEVEL, get_next_upgrade_cost
+from trade import COMMODITIES, get_sector_prices, total_cargo_tons
 
 SECTOR_MAP_POS = {
     "LUNA": (0.14, 0.50),
@@ -21,7 +22,8 @@ def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, f
     world_verts = [entity.pos + entity.orient.local_to_world(v) for v in entity.mesh.vertices]
     local_verts = [cam_orient.world_to_local(wv - cam_pos) for wv in world_verts]
 
-    color = config.HUD_WHITE if entity.hit_flash > 0.0 else entity.color
+    dist = float(np.linalg.norm(entity.pos - cam_pos))
+    color = config.HUD_WHITE if entity.hit_flash > 0.0 else compute_depth_color(entity.color, dist)
 
     drawn_edges = set()
     for idx, face in enumerate(entity.mesh.faces):
@@ -93,6 +95,44 @@ def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_lengt
             pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
+def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y):
+    cx, cy = width // 2, height // 2
+    box_w = min(640, width - 60)
+    box_h = 330
+    bx, by = cx - box_w // 2, cy - box_h // 2
+
+    panel = pygame.Surface((box_w, box_h), pygame.SRCALPHA)
+    panel.fill((4, 12, 18, 205))
+    surface.blit(panel, (bx, by))
+    pygame.draw.rect(surface, config.HUD_PRIMARY, (bx, by, box_w, box_h), 2)
+
+    title_font = pygame.font.SysFont("monospace", 38 if width > 800 else 30, bold=True)
+    t_surf = title_font.render("SOL VECTOR", True, config.HUD_PRIMARY)
+    surface.blit(t_surf, (cx - t_surf.get_width() // 2, by + 26))
+
+    sub = small_font.render(f"ORBITAL COMBAT & NAVIGATION SIM  //  v{config.VERSION}  //  2314 AD", True, config.HUD_CYAN)
+    surface.blit(sub, (cx - sub.get_width() // 2, by + 76))
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 28, by + 106), (bx + box_w - 28, by + 106), 1)
+
+    launch_lbl = "[ENTER] CONTINUE SAVED CAREER" if has_save else "[ENTER] LAUNCH INTO CERES ORBIT"
+    inv_lbl = "INVERTED (FLIGHT SIM)" if mouse_invert_y else "CURSOR-FOLLOW (INTUITIVE)"
+    rows = [
+        (launch_lbl, config.HUD_WHITE, font),
+        ("[N] START NEW CAREER (RESETS SAVE)", config.HUD_AMBER if has_save else config.HUD_DIM, small_font),
+        (f"[F4] MOUSE Y-AXIS: {inv_lbl}", config.HUD_PRIMARY, small_font),
+        (f"[F11] RESOLUTION: {width}x{height}", config.HUD_PRIMARY, small_font),
+        ("[ESC] QUIT", config.HUD_DIM, small_font),
+    ]
+    y = by + 128
+    for txt, col, fnt in rows:
+        s = fnt.render(txt, True, col)
+        surface.blit(s, (cx - s.get_width() // 2, y))
+        y += 36
+
+    foot = small_font.render("F1: MANUAL  |  F3: MOUSE FLIGHT  |  G: SOL MAP", True, config.HUD_DIM)
+    surface.blit(foot, (cx - foot.get_width() // 2, by + box_h - 26))
+
+
 def draw_elite_radar(surface, player, entities, projectiles, width, height):
     cx = int(width * 0.5)
     cy = int(height - 92)
@@ -133,7 +173,7 @@ def draw_elite_radar(surface, player, entities, projectiles, width, height):
 
     for ent in entities:
         if ent.alive:
-            sz = 4 if ent.kind in ("station", "gate") else 3
+            sz = 4 if ent.kind in ("station", "gate", "escort") else 3
             plot_blip(ent.pos, ent.color, size=sz, is_target=(ent == player.target))
 
     for p in projectiles:
@@ -170,7 +210,8 @@ def draw_nav_compass(surface, small_font, player, width, height):
 def draw_hud(
     surface, font, small_font, player, entities, projectiles, sector_info,
     width, height, focal_length, msg_banner="", hit_marker_timer=0.0,
-    comms_msg="", active_mission=None, mission_progress=0, mouse_flight=False,
+    comms_msg="", active_mission=None, mission_progress=0, mission_failed=False,
+    mouse_flight=False, mouse_invert_y=False,
 ):
     cx, cy = width // 2, height // 2
 
@@ -178,6 +219,8 @@ def draw_hud(
     pygame.draw.circle(surface, (28, 70, 52), (cx, cy), gimbal_r, 1)
 
     if mouse_flight:
+        dz_r = int(min(width, height) * 0.35 * config.MOUSE_DEADZONE)
+        pygame.draw.circle(surface, (35, 95, 110), (cx, cy), max(12, dz_r), 1)
         mx, my = pygame.mouse.get_pos()
         pygame.draw.line(surface, config.HUD_DIM, (cx, cy), (mx, my), 1)
         pygame.draw.circle(surface, config.HUD_CYAN, (mx, my), 5, 1)
@@ -231,8 +274,10 @@ def draw_hud(
             f"TGT: {tgt.name.upper()}",
             f"DST: {int(dist)} m",
         ]
-        if tgt.kind == "enemy":
+        if tgt.kind in ("enemy", "escort"):
             t_lines.append(f"HULL: {int((tgt.hull / tgt.max_hull) * 100)}%")
+            if tgt.kind == "escort":
+                t_lines.append("IFF: ESCORT CONVOY (PROTECT)")
         elif tgt.kind == "friendly":
             t_lines.append("IFF: FRIENDLY VESSEL")
         elif tgt.kind == "station":
@@ -250,20 +295,28 @@ def draw_hud(
 
     speed = int(np.linalg.norm(player.vel))
     ab_tag = " [BURN]" if player.afterburner else ""
-    mf_tag = "  [MOUSE]" if mouse_flight else ""
+    mf_tag = ("  [MOUSE:INV-Y]" if mouse_invert_y else "  [MOUSE]") if mouse_flight else ""
+    cargo_used = total_cargo_tons(player.cargo)
     left_lines = [
         f"SECTOR: {sector_info['name']}",
         f"VEL : {speed:04d} m/s{ab_tag}",
         f"THR : {int(player.throttle * 100):03d}%{mf_tag}",
-        f"TORP: {player.torpedoes}/{player.max_torpedoes}   CR: {player.credits}",
+        f"TORP: {player.torpedoes}/{player.max_torpedoes}  HOLD: {cargo_used}/{player.cargo_capacity}t  CR: {player.credits}",
     ]
     if active_mission:
         req = active_mission["kills_required"]
-        status_str = "DOCK TO CLAIM" if mission_progress >= req else f"{mission_progress}/{req} KILLS"
+        if mission_failed:
+            status_str = "FAILED (DOCK TO CLEAR)"
+        elif mission_progress >= req:
+            status_str = "DOCK TO CLAIM"
+        elif active_mission.get("kind") == "escort":
+            status_str = "ESCORT TO GATE"
+        else:
+            status_str = f"{mission_progress}/{req} KILLS"
         left_lines.append(f"OBJ : {active_mission['sector']} ({status_str})")
 
     for i, line in enumerate(left_lines):
-        col = config.HUD_WHITE if i == 0 else (config.HUD_AMBER if i == 4 else config.HUD_PRIMARY)
+        col = config.HUD_WHITE if i == 0 else (config.HUD_RED if (i == 4 and mission_failed) else (config.HUD_AMBER if i == 4 else config.HUD_PRIMARY))
         surf = small_font.render(line, True, col)
         surface.blit(surf, (18, 18 + i * 20))
 
@@ -285,8 +338,8 @@ def draw_hud(
 
     help_lines = [
         "[F1] HELP   [G] SOL MAP",
-        "[F3] MOUSE  [C] AUTO",
-        "[N] NAV  [X] MATCH  [J] JUMP",
+        "[F3] MOUSE  [F4] INV-Y",
+        "[N] NAV  [C] AUTO  [X] MATCH",
         "[T] TGT [SPC] FIRE [M] TORP",
     ]
     for i, line in enumerate(help_lines):
@@ -414,18 +467,18 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("  [A / D] or [Left / Right] or [KP4 / KP6] : Roll Left / Right", config.HUD_PRIMARY, small_font),
         ("  [Q / E] or [KP7 / KP9]                   : Yaw Left / Right", config.HUD_PRIMARY, small_font),
         ("  [R / F] or [KP+ / KP-] or [Mouse Wheel]  : Throttle Up / Down", config.HUD_PRIMARY, small_font),
-        ("  [F3] : Toggle Mouse Steering (LMB=Laser, RMB=Torp)  [X] : Match Spd", config.HUD_PRIMARY, small_font),
+        ("  [F3] : Mouse Flight (Cursor-Follow)   [F4] : Toggle Mouse Invert-Y", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
         ("NAVIGATION, MAP & STATION TERMINAL:", config.HUD_AMBER, small_font),
         ("  [G / F2] : Sol System Transit Map   [N] : Waypoints   [C] : Auto-Pilot", config.HUD_CYAN, small_font),
         ("  [J] : Engage Transit Burn when within 260m of a Transit Gate", config.HUD_CYAN, small_font),
-        ("  * While Docked: [TAB] switches SERVICES <-> OUTFITTING <-> MISSIONS", config.HUD_WHITE, small_font),
-        ("  * Progress auto-saves at stations and transit jumps (save.json)", config.HUD_WHITE, small_font),
+        ("  * Docked [TAB]: SERVICES <-> OUTFITTING <-> MARKET <-> MISSIONS", config.HUD_WHITE, small_font),
+        ("  * Missions: [1] Campaign Operation   |   [2] Local Escort/Bounty", config.HUD_WHITE, small_font),
         ("", config.HUD_WHITE, small_font),
         ("WEAPONS & UTILITY (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
         ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY, small_font),
-        ("  [M / KP. / RMB] : Fire Guided Torpedo   [SHIFT] : Fine-Aim", config.HUD_PRIMARY, small_font),
-        ("  [F11] : Cycle Resolution   [P] : Spawn Raiders   [ESC] : Quit", config.HUD_PRIMARY, small_font),
+        ("  [M / KP. / RMB] : Guided Torpedo   [X] : Match Spd  [SHIFT] : Fine", config.HUD_PRIMARY, small_font),
+        ("  [F11] : Cycle Resolution   [P] : Spawn Wave   [ESC] : Quit", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
         ("PRESS [F1] TO RESUME FLIGHT", config.HUD_WHITE, font),
     ]
@@ -437,39 +490,41 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
 
 
 def draw_docked_overlay(
-    surface, font, small_font, player, sector_info, width, height,
+    surface, font, small_font, player, sector_id, sector_info, width, height,
     dock_tab="services", dock_msg="", mission_mgr=None,
 ):
-    box_w = min(720, width - 40)
-    box_h = min(470, height - 40)
+    box_w = min(740, width - 40)
+    box_h = min(500, height - 30)
     bx, by = (width - box_w) // 2, (height - box_h) // 2
     pygame.draw.rect(surface, (8, 16, 22), (bx, by, box_w, box_h))
     pygame.draw.rect(surface, config.HUD_CYAN, (bx, by, box_w, box_h), 2)
 
     title = font.render(f"{sector_info['station'].upper()} // STATION TERMINAL", True, config.HUD_CYAN)
-    surface.blit(title, (bx + 24, by + 18))
+    surface.blit(title, (bx + 24, by + 16))
 
     tabs = [
         ("services", "SERVICES", 24),
-        ("outfitting", "OUTFITTING", 150),
-        ("missions", "MISSIONS", 295),
+        ("outfitting", "OUTFITTING", 142),
+        ("market", "MARKET", 282),
+        ("missions", "MISSIONS", 392),
     ]
     for tid, label, offset_x in tabs:
         col = config.HUD_WHITE if dock_tab == tid else config.HUD_DIM
         txt = f"[ {label} ]" if dock_tab == tid else f"  {label}  "
-        surface.blit(small_font.render(txt, True, col), (bx + offset_x, by + 48))
-    surface.blit(small_font.render("([TAB] SWITCH)", True, config.HUD_AMBER), (bx + 445, by + 48))
+        surface.blit(small_font.render(txt, True, col), (bx + offset_x, by + 44))
+    surface.blit(small_font.render("([TAB])", True, config.HUD_AMBER), (bx + 525, by + 44))
 
-    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 72), (bx + box_w - 20, by + 72), 1)
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 68), (bx + box_w - 20, by + 68), 1)
 
-    status_1 = f"CREDITS: {player.credits} CR   |   KILLS: {player.kills}   |   MAX SPD: {int(player.max_speed)} m/s"
+    used = total_cargo_tons(player.cargo)
+    status_1 = f"CREDITS: {player.credits} CR   |   KILLS: {player.kills}   |   CARGO: {used}/{player.cargo_capacity}t"
     status_2 = f"HULL: {int(player.hull)}/{int(player.max_hull)}   |   SHLD: {int(player.shield)}/{int(player.max_shield)}   |   MASS: {int(player.fuel)}%   |   TORP: {player.torpedoes}/{player.max_torpedoes}"
-    surface.blit(small_font.render(status_1, True, config.HUD_WHITE), (bx + 24, by + 82))
-    surface.blit(small_font.render(status_2, True, config.HUD_PRIMARY), (bx + 24, by + 104))
+    surface.blit(small_font.render(status_1, True, config.HUD_WHITE), (bx + 24, by + 76))
+    surface.blit(small_font.render(status_2, True, config.HUD_PRIMARY), (bx + 24, by + 98))
 
-    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 130), (bx + box_w - 20, by + 130), 1)
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 122), (bx + box_w - 20, by + 122), 1)
 
-    y = by + 144
+    y = by + 134
     if dock_tab == "services":
         rows = [
             ("[1] REFUEL REACTION MASS TO 100%", "50 CR", config.HUD_PRIMARY),
@@ -499,50 +554,75 @@ def draw_docked_overlay(
             surface.blit(c_surf, (bx + box_w - c_surf.get_width() - 24, y))
 
             desc_surf = small_font.render(f"    {item['desc']}", True, config.HUD_DIM)
-            surface.blit(desc_surf, (bx + 24, y + 18))
-            y += 44
+            surface.blit(desc_surf, (bx + 24, y + 17))
+            y += 42
+    elif dock_tab == "market":
+        prices = get_sector_prices(sector_id)
+        hdr = small_font.render("COMMODITY EXCHANGE  |  [1-4] BUY 1t   |   [5-8] SELL 1t", True, config.HUD_AMBER)
+        surface.blit(hdr, (bx + 24, y))
+        y += 30
+        for idx, item in enumerate(COMMODITIES, start=1):
+            k = item["key"]
+            price = prices[k]
+            held = player.cargo.get(k, 0)
+            sell_key = idx + 4
+            row_l = f"[{idx}] BUY / [{sell_key}] SELL  {item['name']:<14}  IN HOLD: {held}t"
+            row_r = f"{price:3d} CR/t"
+            col = config.HUD_PRIMARY if player.credits >= price else config.HUD_DIM
+            surface.blit(small_font.render(row_l, True, col), (bx + 24, y))
+            r_surf = small_font.render(row_r, True, config.HUD_CYAN)
+            surface.blit(r_surf, (bx + box_w - r_surf.get_width() - 24, y))
+            y += 34
+        tip = small_font.render("TIP: Buy Ice/He-3 in Jovian moons; sell at Luna/Mars for high profit.", True, config.HUD_DIM)
+        surface.blit(tip, (bx + 24, y + 10))
     else:
         active = mission_mgr.get_active_mission() if mission_mgr else None
         if active:
             prog = mission_mgr.progress
             req = active["kills_required"]
             done = prog >= req
+            failed = mission_mgr.failed
             header = f"ACTIVE [{active['act']}]: {active['title']}"
-            surface.blit(small_font.render(header, True, config.HUD_AMBER), (bx + 24, y))
-            y += 26
-            meta = f"TARGET SECTOR: {active['sector']}   |   PROGRESS: {prog}/{req} KILLS   |   REWARD: {active['reward']} CR"
+            surface.blit(small_font.render(header, True, config.HUD_RED if failed else config.HUD_AMBER), (bx + 24, y))
+            y += 24
+            status_txt = "FAILED" if failed else (f"{prog}/{req} COMPLETE" if done else f"{prog}/{req}")
+            meta = f"SECTOR: {active['sector']}   |   STATUS: {status_txt}   |   REWARD: {active['reward']} CR"
             surface.blit(small_font.render(meta, True, config.HUD_CYAN), (bx + 24, y))
-            y += 28
+            y += 26
             for line in active["briefing"]:
                 surface.blit(small_font.render(line, True, config.HUD_PRIMARY), (bx + 24, y))
-                y += 22
+                y += 21
             y += 14
-            if done:
+            if failed:
+                surface.blit(small_font.render("[1] CLEAR FAILED CONTRACT FROM LOG", True, config.HUD_RED), (bx + 24, y))
+            elif done:
                 surface.blit(small_font.render("[1] CLAIM CONTRACT REWARD & DEBRIEF", True, config.HUD_WHITE), (bx + 24, y))
             else:
                 surface.blit(small_font.render("[2] ABORT ACTIVE CONTRACT", True, config.HUD_RED), (bx + 24, y))
         else:
             nxt = mission_mgr.get_next_available_mission() if mission_mgr else None
+            side = mission_mgr.get_local_side_contract(sector_id) if mission_mgr else None
             if nxt:
-                header = f"AVAILABLE [{nxt['act']}]: {nxt['title']}"
-                surface.blit(small_font.render(header, True, config.HUD_CYAN), (bx + 24, y))
-                y += 26
-                meta = f"TARGET SECTOR: {nxt['sector']}   |   OBJECTIVE: {nxt['kills_required']} KILLS   |   REWARD: {nxt['reward']} CR"
-                surface.blit(small_font.render(meta, True, config.HUD_AMBER), (bx + 24, y))
-                y += 28
-                for line in nxt["briefing"]:
-                    surface.blit(small_font.render(line, True, config.HUD_PRIMARY), (bx + 24, y))
-                    y += 22
+                surface.blit(small_font.render(f"[1] CAMPAIGN [{nxt['act']}]: {nxt['title']} ({nxt['sector']}) — {nxt['reward']} CR", True, config.HUD_CYAN), (bx + 24, y))
+                y += 22
+                for line in nxt["briefing"][:2]:
+                    surface.blit(small_font.render(f"    {line}", True, config.HUD_PRIMARY), (bx + 24, y))
+                    y += 19
                 y += 14
-                surface.blit(small_font.render("[1] ACCEPT CONTRACT", True, config.HUD_WHITE), (bx + 24, y))
             else:
-                surface.blit(small_font.render("ALL SOL VECTOR CAMPAIGN OPERATIONS COMPLETED!", True, config.HUD_CYAN), (bx + 24, y))
+                surface.blit(small_font.render("ALL 4 CAMPAIGN ACTS COMPLETED! SOL SYSTEM IS SECURE.", True, config.HUD_CYAN), (bx + 24, y))
                 y += 28
-                surface.blit(small_font.render("The Solar System orbital lanes are secure. Free flight enabled.", True, config.HUD_PRIMARY), (bx + 24, y))
+
+            if side:
+                surface.blit(small_font.render(f"[2] LOCAL [{side['act']}]: {side['title']} — {side['reward']} CR", True, config.HUD_AMBER), (bx + 24, y))
+                y += 22
+                for line in side["briefing"][:2]:
+                    surface.blit(small_font.render(f"    {line}", True, config.HUD_PRIMARY), (bx + 24, y))
+                    y += 19
 
     if dock_msg:
         m_surf = small_font.render(f"> {dock_msg}", True, config.HUD_AMBER)
-        surface.blit(m_surf, (bx + 24, by + box_h - 66))
+        surface.blit(m_surf, (bx + 24, by + box_h - 62))
 
     launch_surf = font.render("[ENTER] LAUNCH BACK INTO ORBIT", True, config.HUD_CYAN)
-    surface.blit(launch_surf, (bx + 24, by + box_h - 36))
+    surface.blit(launch_surf, (bx + 24, by + box_h - 34))

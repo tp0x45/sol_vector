@@ -34,6 +34,12 @@ UPGRADE_CATALOG = [
         "costs": [0, 650, 1300, 2300],
         "desc": "+40 MAX HULL INTEGRITY",
     },
+    {
+        "key": "cargo_bay",
+        "name": "EXPANDED CARGO BAY",
+        "costs": [0, 450, 950, 1750],
+        "desc": "+4t CARGO HOLD CAPACITY (MAX 24t)",
+    },
 ]
 
 CATALOG_BY_KEY = {item["key"]: item for item in UPGRADE_CATALOG}
@@ -68,6 +74,7 @@ def compute_ship_stats(upgrades: dict) -> dict:
     cl_lvl = u["cooling"] - 1
     tp_lvl = u["torpedo_bay"] - 1
     hl_lvl = u["hull_armor"] - 1
+    cg_lvl = u["cargo_bay"] - 1
 
     fuel_burn_table = [1.0, 0.87, 0.74, 0.62]
     heat_shot_table = [0.075, 0.065, 0.056, 0.048]
@@ -83,4 +90,5 @@ def compute_ship_stats(upgrades: dict) -> dict:
         "cool_rate_overheat": 0.28 + cl_lvl * 0.10,
         "max_torpedoes": 6 + tp_lvl * 2,
         "lock_rate": 0.75 + tp_lvl * 0.20,
+        "cargo_capacity": config.PLAYER_CARGO_CAPACITY + cg_lvl * 4,
     }

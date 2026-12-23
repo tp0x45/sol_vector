@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import config
 from upgrades import sanitize_upgrades
+from trade import sanitize_cargo
 
 
 def get_default_save_path() -> Path:
@@ -24,6 +25,7 @@ def save_game(player, sector_id: str, missions=None, path: Path | str | None = N
         "fuel": float(player.fuel),
         "torpedoes": int(player.torpedoes),
         "upgrades": sanitize_upgrades(player.upgrades),
+        "cargo": sanitize_cargo(getattr(player, "cargo", None)),
         "missions": missions.to_dict() if missions is not None else None,
     }
     try:
@@ -47,6 +49,7 @@ def load_game(path: Path | str | None = None) -> dict | None:
         if not isinstance(data, dict) or "sector_id" not in data:
             return None
         data["upgrades"] = sanitize_upgrades(data.get("upgrades"))
+        data["cargo"] = sanitize_cargo(data.get("cargo"))
         return data
     except (OSError, json.JSONDecodeError, ValueError):
         return None

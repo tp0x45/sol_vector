@@ -1,14 +1,13 @@
 # SOL VECTOR
 
-**Sol Vector** is a cross-platform 3D wireframe space combat, flight, and orbital navigation simulation written in Python (`pygame-ce` + `numpy`). Set in an original hard-sci-fi Solar System (2314 AD), it features zero external binary assets—all 3D meshes, HUD graphics, and 16-bit synth sound effects are generated procedurally in code.
+**Sol Vector** is a cross-platform 3D wireframe space combat, flight, trading, and orbital navigation simulation written in Python (`pygame-ce` + `numpy`). Set in an original hard-sci-fi Solar System (2314 AD), it features zero external binary assets—all 3D meshes, HUD graphics, and 16-bit synth sound effects are generated procedurally in code.
 
-## Key Features (`v0.3.0`)
-* **Backface-Culled 3D Wireframe Engine:** Gimbal-lock-free orthonormal orientation, near-plane edge clipping, Coriolis stations, transit gates, deterministic asteroid fields, and 4 distinct vessel classes (*Belt Raider*, *Syndicate Gunship*, *Cargo Hauler*, *Patrol Corvette*).
-* **Flexible Flight & Combat:** Full Keyboard/Numpad parity **plus optional Virtual-Joystick Mouse Steering (`F3`)**, gimbaled pulse lasers (`6.5°` assist cone), guided torpedoes, Match Target Speed (`X`), and Fine-Aim (`Shift`).
-* **Station Terminal (`SERVICES`, `OUTFITTING`, `MISSIONS`):** Refuel/repair/rearm, upgrade 5 ship systems across 4 levels, and complete a 4-Act Solar System campaign with tactical radio comms.
-* **Interactive 2D Sol System Map (`G` / `F2`):** View all 7 orbital sectors, transit fuel costs, current location, and active mission objectives.
-* **Procedural Audio & Engine Hum:** 100% NumPy-synthesized 16-bit stereo effects plus dynamic throttle-linked fusion torch engine hum.
-* **Persistent Pilot Profile:** Atomic JSON auto-save in `~/.local/share/sol_vector/save.json`.
+## Key Features (`v0.5.0`)
+* **Depth-Dimmed 3D Wireframe Engine:** Gimbal-lock-free orthonormal orientation, near-plane edge clipping, distance-based brightness attenuation, Coriolis stations, transit gates, deterministic asteroid fields, and 4 vessel classes (*Belt Raider*, *Syndicate Gunship*, *Cargo Hauler*, *Patrol Corvette*).
+* **4-Act Campaign & Dynamic Side Contracts:** Play through a 5-operation Solar System story campaign **plus repeatable local Escort Convoy & Gunship Bounty contracts** at every orbital hub.
+* **Station Terminal (`SERVICES`, `OUTFITTING`, `MARKET`, `MISSIONS`):** Service your ship, upgrade **6 systems** (including *Expanded Cargo Bay* up to `24t`) across 4 levels, and trade 4 regional commodities.
+* **Intuitive Mouse Flight (`F3`) & Invert-Y (`F4`):** Cursor-follow steering by default with deadzone ring and smooth quadratic curve, plus full Keyboard & Numeric Keypad parity.
+* **Title Screen, 2D Sol Map (`G` / `F2`) & Auto-Save:** Animated 3D launch screen and atomic JSON persistence (`~/.local/share/sol_vector/save.json`).
 
 ## Quick Start
 
@@ -34,7 +33,7 @@ PYTHONPATH=. pytest -v
 ```
 
 ## Documentation
-* **[MANUAL.md](MANUAL.md)** — In-universe Pilot's Field Manual & complete command reference
+* **[MANUAL.md](MANUAL.md)** — Illustrated Pilot's Field Manual (Lore, Vessel Recognition Chart & Command Reference)
 * **[CHANGELOG.md](CHANGELOG.md)** — Version history and release notes
 * **[CONTEXT.md](CONTEXT.md)** — Architecture overview and development roadmap
 

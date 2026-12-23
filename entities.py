@@ -13,6 +13,7 @@ from engine3d import (
     create_asteroid_mesh,
 )
 import config
+from trade import default_cargo, sanitize_cargo
 from upgrades import (
     default_upgrades,
     sanitize_upgrades,
@@ -59,6 +60,8 @@ class PlayerShip:
         self.torpedoes = self.max_torpedoes
         self.credits = 1250
         self.kills = 0
+        self.cargo = default_cargo()
+        self.cargo_capacity = config.PLAYER_CARGO_CAPACITY
 
         self.target = None
         self.lock_progress = 0.0
@@ -78,6 +81,7 @@ class PlayerShip:
         self.cool_rate_overheat = stats["cool_rate_overheat"]
         self.max_torpedoes = stats["max_torpedoes"]
         self.lock_rate = stats["lock_rate"]
+        self.cargo_capacity = stats["cargo_capacity"]
 
     def upgrade_system(self, key: str) -> tuple[bool, str]:
         if key not in CATALOG_BY_KEY:
@@ -112,6 +116,7 @@ class PlayerShip:
         self.shield = float(np.clip(data.get("shield", self.max_shield), 0.0, self.max_shield))
         self.fuel = float(np.clip(data.get("fuel", self.max_fuel), 0.0, self.max_fuel))
         self.torpedoes = int(np.clip(data.get("torpedoes", self.max_torpedoes), 0, self.max_torpedoes))
+        self.cargo = sanitize_cargo(data.get("cargo"))
 
     def match_target_speed(self) -> bool:
         if not self.target or not self.target.alive:
@@ -583,4 +588,39 @@ class Spark:
         if self.life <= 0:
             self.alive = False
             return
+        self.pos += self.vel * dt
+
+
+class EscortFreighter(SpaceEntity):
+    """Mission-critical Cargo Hauler flying from station toward a target transit gate."""
+    def __init__(self, name: str, start_pos, dest_pos):
+        super().__init__(
+            name=name,
+            kind="escort",
+            pos=start_pos,
+            mesh=create_hauler_mesh(36.0),
+            color=config.HUD_WHITE,
+            radius=50.0,
+        )
+        self.dest_pos = np.array(dest_pos, dtype=np.float64)
+        self.hull = 160.0
+        self.max_hull = 160.0
+        self.arrived = False
+
+    def update(self, dt: float):
+        if not self.alive or self.arrived:
+            return
+        if self.hit_flash > 0.0:
+            self.hit_flash = max(0.0, self.hit_flash - dt)
+        to_dest = self.dest_pos - self.pos
+        dist = float(np.linalg.norm(to_dest))
+        if dist < 160.0:
+            self.arrived = True
+            self.alive = False
+            return
+        fwd = to_dest / dist
+        self.orient.forward = fwd
+        self.orient.right = normalize(np.cross(np.array([0.0, 1.0, 0.0]), fwd))
+        self.orient.up = normalize(np.cross(fwd, self.orient.right))
+        self.vel = fwd * 115.0
         self.pos += self.vel * dt
