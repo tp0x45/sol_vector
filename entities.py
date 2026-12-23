@@ -21,6 +21,11 @@ class PlayerShip:
         self.throttle = 0.0
         self.afterburner = False
 
+        # Smoothed rotational inputs for keyboard comfort
+        self._smooth_pitch = 0.0
+        self._smooth_roll = 0.0
+        self._smooth_yaw = 0.0
+
         self.hull = config.PLAYER_MAX_HULL
         self.max_hull = config.PLAYER_MAX_HULL
         self.shield = config.PLAYER_MAX_SHIELD
@@ -41,11 +46,40 @@ class PlayerShip:
         self.docked = False
         self.autopilot = False
 
+    def match_target_speed(self) -> bool:
+        if not self.target or not self.target.alive:
+            return False
+        tgt_speed = float(np.linalg.norm(self.target.vel))
+        self.throttle = float(np.clip(tgt_speed / config.PLAYER_MAX_SPEED, 0.0, 1.0))
+        return True
+
+    def compute_gimbal_dir(self, muzzle_pos: np.ndarray) -> np.ndarray:
+        """Return laser firing direction with soft gimbal assist toward locked enemy lead point."""
+        fwd = self.orient.forward
+        tgt = self.target
+        if not tgt or not tgt.alive or tgt.kind != "enemy":
+            return fwd
+
+        dist = float(np.linalg.norm(tgt.pos - muzzle_pos))
+        if dist > 2600.0 or dist < 1.0:
+            return fwd
+
+        tof = dist / config.PLAYER_LASER_SPEED
+        lead_pos = tgt.pos + tgt.vel * tof
+        to_lead = normalize(lead_pos - muzzle_pos)
+        cos_limit = math.cos(math.radians(config.PLAYER_LASER_GIMBAL_DEG))
+        if float(np.dot(fwd, to_lead)) >= cos_limit:
+            return to_lead
+        return fwd
+
     def update(self, dt: float, controls: dict):
         if self.docked:
             self.vel[:] = 0.0
             self.throttle = 0.0
             self.autopilot = False
+            self._smooth_pitch = 0.0
+            self._smooth_roll = 0.0
+            self._smooth_yaw = 0.0
             return
 
         if any(abs(controls[k]) > 0.01 for k in ("pitch", "roll", "yaw", "throttle_delta")):
@@ -53,10 +87,19 @@ class PlayerShip:
 
         if self.autopilot and self.target and self.target.alive:
             self._run_nav_autopilot(dt)
+            self._smooth_pitch = 0.0
+            self._smooth_roll = 0.0
+            self._smooth_yaw = 0.0
         else:
-            self.orient.pitch(controls["pitch"] * config.PLAYER_PITCH_RATE * dt)
-            self.orient.roll(controls["roll"] * config.PLAYER_ROLL_RATE * dt)
-            self.orient.yaw(controls["yaw"] * config.PLAYER_YAW_RATE * dt)
+            fine = config.PLAYER_FINE_AIM_MULT if controls.get("fine_aim", False) else 1.0
+            alpha = min(1.0, config.PLAYER_INPUT_SMOOTHING * dt)
+            self._smooth_pitch += (controls["pitch"] * fine - self._smooth_pitch) * alpha
+            self._smooth_roll += (controls["roll"] * fine - self._smooth_roll) * alpha
+            self._smooth_yaw += (controls["yaw"] * fine - self._smooth_yaw) * alpha
+
+            self.orient.pitch(self._smooth_pitch * config.PLAYER_PITCH_RATE * dt)
+            self.orient.roll(self._smooth_roll * config.PLAYER_ROLL_RATE * dt)
+            self.orient.yaw(self._smooth_yaw * config.PLAYER_YAW_RATE * dt)
             self.throttle = float(np.clip(self.throttle + controls["throttle_delta"] * 0.65 * dt, 0.0, 1.0))
 
         self.afterburner = controls["afterburner"] and self.fuel > 0.5 and self.throttle > 0.1
@@ -92,7 +135,16 @@ class PlayerShip:
     def _run_nav_autopilot(self, dt: float):
         tgt = self.target
         if tgt.kind == "station":
-            aim_pt = tgt.pos + tgt.orient.forward * 220.0
+            rel = self.pos - tgt.pos
+            local_rel = tgt.orient.world_to_local(rel)
+            if local_rel[2] < 120.0:
+                # Approach around the station before lining up with the mail-slot
+                side = normalize(np.array([local_rel[0], local_rel[1], 0.0]))
+                if np.linalg.norm(side) < 0.1:
+                    side = np.array([1.0, 0.0, 0.0])
+                aim_pt = tgt.pos + tgt.orient.local_to_world(side * 420.0 + np.array([0.0, 0.0, 380.0]))
+            else:
+                aim_pt = tgt.pos + tgt.orient.forward * 220.0
         else:
             aim_pt = tgt.pos
 
@@ -136,6 +188,7 @@ class SpaceEntity:
         self.alive = True
         self.hull = 100.0
         self.max_hull = 100.0
+        self.hit_flash = 0.0
 
 
 class CoriolisStation(SpaceEntity):
@@ -212,6 +265,8 @@ class EnemyRaider(SpaceEntity):
     def update(self, dt: float, player: PlayerShip, projectiles: list):
         if not self.alive:
             return
+        if self.hit_flash > 0.0:
+            self.hit_flash = max(0.0, self.hit_flash - dt)
 
         to_player = player.pos - self.pos
         dist = float(np.linalg.norm(to_player))
@@ -270,6 +325,7 @@ class Asteroid(SpaceEntity):
 class Projectile:
     def __init__(self, pos, vel, owner: str, damage: float, is_torpedo=False, target=None):
         self.pos = np.array(pos, dtype=np.float64)
+        self.prev_pos = self.pos.copy()
         self.vel = np.array(vel, dtype=np.float64)
         self.owner = owner
         self.damage = damage
@@ -284,6 +340,8 @@ class Projectile:
             self.alive = False
             return
 
+        self.prev_pos = self.pos.copy()
+
         if self.is_torpedo and self.target is not None and self.target.alive:
             to_tgt = normalize(self.target.pos - self.pos)
             spd = float(np.linalg.norm(self.vel))
@@ -291,4 +349,21 @@ class Projectile:
             new_dir = normalize(cur_dir + to_tgt * 3.5 * dt)
             self.vel = new_dir * max(spd, 820.0)
 
+        self.pos += self.vel * dt
+
+
+class Spark:
+    def __init__(self, pos, vel, color, life=0.65):
+        self.pos = np.array(pos, dtype=np.float64)
+        self.vel = np.array(vel, dtype=np.float64)
+        self.color = color
+        self.life = life
+        self.max_life = life
+        self.alive = True
+
+    def update(self, dt: float):
+        self.life -= dt
+        if self.life <= 0:
+            self.alive = False
+            return
         self.pos += self.vel * dt

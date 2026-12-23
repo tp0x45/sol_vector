@@ -66,16 +66,46 @@ class WireframeMesh:
             self.face_normals.append(normal)
 
 
-def project_point(cam_pos: np.ndarray, cam_orient: Orientation, world_pt: np.ndarray,
-                  width: int, height: int, focal_length: float):
-    rel = world_pt - cam_pos
-    local = cam_orient.world_to_local(rel)
+def clip_segment_near(p1_local: np.ndarray, p2_local: np.ndarray, near_clip: float = 1.0):
+    """Clip a 3D line segment in camera-local space against z = near_clip."""
+    z1, z2 = p1_local[2], p2_local[2]
+    if z1 < near_clip and z2 < near_clip:
+        return None
+    if z1 >= near_clip and z2 >= near_clip:
+        return p1_local, p2_local
+    t = (near_clip - z1) / (z2 - z1)
+    inter = p1_local + t * (p2_local - p1_local)
+    if z1 < near_clip:
+        return inter, p2_local
+    return p1_local, inter
+
+
+def project_local_point(local: np.ndarray, width: int, height: int, focal_length: float, near_clip: float = 1.0):
     z = local[2]
-    if z <= 1.0:
+    if z < near_clip:
         return None
     sx = (width * 0.5) + (local[0] * focal_length) / z
     sy = (height * 0.5) - (local[1] * focal_length) / z
     return (sx, sy, z)
+
+
+def project_point(cam_pos: np.ndarray, cam_orient: Orientation, world_pt: np.ndarray,
+                  width: int, height: int, focal_length: float):
+    rel = world_pt - cam_pos
+    local = cam_orient.world_to_local(rel)
+    return project_local_point(local, width, height, focal_length, near_clip=1.0)
+
+
+def segment_sphere_hit(p0: np.ndarray, p1: np.ndarray, center: np.ndarray, radius: float) -> bool:
+    """Return True if the line segment [p0, p1] intersects the sphere (center, radius)."""
+    d = p1 - p0
+    seg_len_sq = float(np.dot(d, d))
+    if seg_len_sq < 1e-12:
+        return float(np.linalg.norm(p0 - center)) <= radius
+    t = float(np.dot(center - p0, d)) / seg_len_sq
+    t = max(0.0, min(1.0, t))
+    closest = p0 + t * d
+    return float(np.linalg.norm(closest - center)) <= radius
 
 
 def build_starfield(count=350, seed=42) -> np.ndarray:

@@ -3,15 +3,14 @@ import math
 import pygame
 import numpy as np
 import config
-from engine3d import project_point, normalize
+from engine3d import project_point, project_local_point, clip_segment_near, normalize
 
 
 def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, focal_length):
     world_verts = [entity.pos + entity.orient.local_to_world(v) for v in entity.mesh.vertices]
-    projected = [
-        project_point(cam_pos, cam_orient, wv, width, height, focal_length)
-        for wv in world_verts
-    ]
+    local_verts = [cam_orient.world_to_local(wv - cam_pos) for wv in world_verts]
+
+    color = config.HUD_WHITE if entity.hit_flash > 0.0 else entity.color
 
     drawn_edges = set()
     for idx, face in enumerate(entity.mesh.faces):
@@ -29,7 +28,12 @@ def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, f
                 continue
             drawn_edges.add(edge)
 
-            pa, pb = projected[a], projected[b]
+            clipped = clip_segment_near(local_verts[a], local_verts[b], near_clip=config.NEAR_CLIP)
+            if clipped is None:
+                continue
+
+            pa = project_local_point(clipped[0], width, height, focal_length, near_clip=config.NEAR_CLIP)
+            pb = project_local_point(clipped[1], width, height, focal_length, near_clip=config.NEAR_CLIP)
             if pa is None or pb is None:
                 continue
             if (pa[0] < -400 and pb[0] < -400) or (pa[0] > width + 400 and pb[0] > width + 400):
@@ -37,7 +41,7 @@ def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, f
             if (pa[1] < -400 and pb[1] < -400) or (pa[1] > height + 400 and pb[1] > height + 400):
                 continue
 
-            pygame.draw.line(surface, entity.color, (pa[0], pa[1]), (pb[0], pb[1]), 1)
+            pygame.draw.line(surface, color, (pa[0], pa[1]), (pb[0], pb[1]), 1)
 
 
 def draw_starfield(surface, star_dirs, cam_orient, width, height, focal_length):
@@ -62,6 +66,15 @@ def draw_projectiles(surface, projectiles, cam_pos, cam_orient, width, height, f
             if p.is_torpedo:
                 col = config.HUD_AMBER
             pygame.draw.line(surface, col, (p1[0], p1[1]), (p2[0], p2[1]), 2 if p.is_torpedo else 1)
+
+
+def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_length):
+    for s in sparks:
+        p1 = project_point(cam_pos, cam_orient, s.pos, width, height, focal_length)
+        tail = s.pos - s.vel * 0.04
+        p2 = project_point(cam_pos, cam_orient, tail, width, height, focal_length)
+        if p1 and p2:
+            pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
 def draw_elite_radar(surface, player, entities, projectiles, width, height):
@@ -138,13 +151,28 @@ def draw_nav_compass(surface, small_font, player, width, height):
         surface.blit(ap_txt, (cx - ap_txt.get_width() // 2, cy + 58))
 
 
-def draw_hud(surface, font, small_font, player, entities, projectiles, sector_info, width, height, focal_length, msg_banner=""):
+def draw_hud(surface, font, small_font, player, entities, projectiles, sector_info, width, height, focal_length, msg_banner="", hit_marker_timer=0.0):
     cx, cy = width // 2, height // 2
+
+    # Gimbal assist cone indicator (subtle ring)
+    gimbal_r = int(focal_length * math.tan(math.radians(config.PLAYER_LASER_GIMBAL_DEG)))
+    pygame.draw.circle(surface, (28, 70, 52), (cx, cy), gimbal_r, 1)
 
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx - 14, cy), (cx - 5, cy), 2)
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx + 5, cy), (cx + 14, cy), 2)
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx, cy - 14), (cx, cy - 5), 2)
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx, cy + 5), (cx, cy + 14), 2)
+
+    # Brief X hit-marker on confirmed laser/torpedo impact
+    if hit_marker_timer > 0.0:
+        for dx, dy in [(-1, -1), (1, -1), (-1, 1), (1, 1)]:
+            pygame.draw.line(
+                surface,
+                config.HUD_WHITE,
+                (cx + dx * 6, cy + dy * 6),
+                (cx + dx * 15, cy + dy * 15),
+                2,
+            )
 
     draw_nav_compass(surface, small_font, player, width, height)
 
@@ -164,7 +192,7 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
                 pygame.draw.line(surface, col, (x0, y0), (x0, y0 - dy * c_len), 2)
 
             if tgt.kind == "enemy":
-                tof = dist / 1250.0
+                tof = dist / config.PLAYER_LASER_SPEED
                 lead_pos = tgt.pos + tgt.vel * tof
                 lead_proj = project_point(player.pos, player.orient, lead_pos, width, height, focal_length)
                 if lead_proj:
@@ -223,12 +251,11 @@ def draw_hud(surface, font, small_font, player, entities, projectiles, sector_in
     heat_col = config.HUD_RED if player.laser_overheated else config.HUD_AMBER
     draw_bar(18, base_y + 66, "HEAT", player.laser_heat, heat_col)
 
-    # Dynamically right-aligned so text never clips or overlaps radar at any resolution
     help_lines = [
         "[F1] HELP   [N] NAV-COMP",
-        "[C] AUTO    [J] JUMP GATE",
+        "[C] AUTO    [X] MATCH SPD",
         "[T] TGT  [SPC] FIRE  [M] TORP",
-        "[F11] RES   [P] SPAWN WAVE",
+        "[J] JUMP    [F11] RES",
     ]
     for i, line in enumerate(help_lines):
         surf = small_font.render(line, True, config.HUD_PRIMARY)
@@ -247,7 +274,7 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
     surface.blit(overlay, (0, 0))
 
     box_w = min(740, width - 40)
-    box_h = min(520, height - 40)
+    box_h = min(540, height - 40)
     bx = (width - box_w) // 2
     by = (height - box_h) // 2
     pygame.draw.rect(surface, (8, 18, 24), (bx, by, box_w, box_h))
@@ -262,16 +289,16 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("  [A / D] or [Left / Right] or [KP4 / KP6] : Roll Left / Right", config.HUD_PRIMARY, small_font),
         ("  [Q / E] or [KP7 / KP9]                   : Yaw Left / Right", config.HUD_PRIMARY, small_font),
         ("  [R / F] or [KP+ / KP-] or [KP5]          : Throttle Up / Down", config.HUD_PRIMARY, small_font),
-        ("  [TAB]                                    : Epstein Afterburner", config.HUD_PRIMARY, small_font),
+        ("  [X] : Match Target Speed   [SHIFT] : Fine-Aim   [TAB] : Torch Boost", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
-        ("NAVIGATION COMPUTER & HYPERSPACE TRANSIT GATES:", config.HUD_AMBER, small_font),
+        ("NAVIGATION COMPUTER & ORBITAL TRANSIT GATES:", config.HUD_AMBER, small_font),
         ("  [N] : Cycle Nav-Computer Waypoints (Station <-> Transit Gates)", config.HUD_CYAN, small_font),
         ("  [C] : Engage / Disengage Nav-Computer Auto-Pilot to Locked Target", config.HUD_CYAN, small_font),
-        ("  [J] : Engage Jump Drive when within 260m of a Transit Gate", config.HUD_CYAN, small_font),
+        ("  [J] : Engage Transit Burn when within 260m of a Transit Gate", config.HUD_CYAN, small_font),
         ("  * Center Ring Dot: Solid = Target Ahead | Hollow = Target Behind", config.HUD_WHITE, small_font),
         ("", config.HUD_WHITE, small_font),
-        ("WEAPONS & UTILITY:", config.HUD_AMBER, small_font),
-        ("  [T] : Cycle Combat/All Targets   [SPACE / KP0] : Pulse Lasers", config.HUD_PRIMARY, small_font),
+        ("WEAPONS & UTILITY (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
+        ("  [T] : Cycle Combat/All Targets   [SPACE / KP0] : Gimbaled Lasers", config.HUD_PRIMARY, small_font),
         ("  [M / KP.] : Fire Guided Torpedo (Wait for Red Lock Ring)", config.HUD_PRIMARY, small_font),
         ("  [F11] : Cycle Resolution   [P] : Spawn Raiders   [ESC] : Quit", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),

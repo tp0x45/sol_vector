@@ -1,18 +1,20 @@
 # main.py
 import math
 import sys
+import zlib
 import numpy as np
 import pygame
 
 import config
-from engine3d import build_starfield, normalize
-from entities import PlayerShip, CoriolisStation, JumpBuoy, EnemyRaider, Asteroid, Projectile
+from engine3d import build_starfield, normalize, segment_sphere_hit
+from entities import PlayerShip, CoriolisStation, JumpBuoy, EnemyRaider, Asteroid, Projectile, Spark
 from sound import SoundBank
 from solar_map import SECTORS
 from hud import (
     draw_starfield,
     draw_wireframe_entity,
     draw_projectiles,
+    draw_sparks,
     draw_hud,
     draw_docked_overlay,
     draw_pause_help_overlay,
@@ -26,19 +28,27 @@ class Game:
         self.res_idx = config.DEFAULT_RES_INDEX
         self.width, self.height = config.RESOLUTIONS[self.res_idx]
         self.screen = pygame.display.set_mode((self.width, self.height))
-        pygame.display.set_caption("SOL VECTOR // Prototype v0.1.2")
+        pygame.display.set_caption(f"SOL VECTOR // v{config.VERSION}")
 
         self.clock = pygame.time.Clock()
         self._update_fonts()
 
         self.star_dirs = build_starfield(380)
         self.paused = False
+        self.status_msg = ""
+        self.status_timer = 0.0
+        self.hit_marker_timer = 0.0
+        self.sparks = []
         self.player = PlayerShip()
         self.load_sector("CERES", initial=True)
 
     @property
     def focal_length(self) -> float:
         return (self.width * 0.5) / math.tan(math.radians(config.FOV_DEG * 0.5))
+
+    def set_status(self, msg: str, duration: float = 2.6):
+        self.status_msg = msg
+        self.status_timer = duration
 
     def _update_fonts(self):
         if self.width <= 800:
@@ -54,6 +64,13 @@ class Game:
         self.screen = pygame.display.set_mode((self.width, self.height))
         self._update_fonts()
         self.sfx.play("ui")
+
+    def spawn_explosion(self, pos: np.ndarray, color=config.HUD_AMBER, count=18):
+        rng = np.random.default_rng()
+        for _ in range(count):
+            d = normalize(rng.normal(size=3))
+            spd = float(rng.uniform(120.0, 420.0))
+            self.sparks.append(Spark(pos, d * spd, color, life=float(rng.uniform(0.35, 0.85))))
 
     def load_sector(self, sector_id: str, initial=False):
         if initial:
@@ -71,7 +88,8 @@ class Game:
         self.station = CoriolisStation(self.sector_info["station"], pos=(0.0, 0.0, 950.0))
         self.entities = [self.station]
         self.projectiles = []
-        self.status_msg = f"ARRIVED: {self.sector_info['name']}"
+        self.sparks = []
+        self.set_status(f"ARRIVED: {self.sector_info['name']}", duration=3.0)
 
         links = self.sector_info["links"]
         for idx, link in enumerate(links):
@@ -82,7 +100,8 @@ class Game:
             gate = JumpBuoy(link["to"], link["label"], link["fuel_cost"], pos=(gx, gy, gz))
             self.entities.append(gate)
 
-        rng = np.random.default_rng(abs(hash(sector_id)) % 10000)
+        seed = zlib.crc32(sector_id.encode("utf-8")) & 0xFFFFFFFF
+        rng = np.random.default_rng(seed)
         for i in range(self.sector_info["asteroids"]):
             pos = rng.uniform(-2500.0, 2500.0, size=3)
             if np.linalg.norm(pos - self.station.pos) < 600.0:
@@ -131,16 +150,16 @@ class Game:
     def try_jump_gate(self):
         tgt = self.player.target
         if not tgt or tgt.kind != "gate":
-            self.status_msg = "NAV-COMP: SELECT A TRANSIT GATE [N] FIRST"
+            self.set_status("NAV-COMP: SELECT A TRANSIT GATE [N] FIRST")
             self.sfx.play("ui")
             return
         dist = float(np.linalg.norm(tgt.pos - self.player.pos))
         if dist > 260.0:
-            self.status_msg = f"TRANSIT GATE OUT OF RANGE ({int(dist)}m > 260m) - USE [C] AUTOPILOT"
+            self.set_status(f"TRANSIT GATE OUT OF RANGE ({int(dist)}m > 260m) - USE [C] AUTOPILOT")
             self.sfx.play("ui")
             return
         if self.player.fuel < tgt.fuel_cost:
-            self.status_msg = f"INSUFFICIENT REACTION MASS ({int(self.player.fuel)}% < {tgt.fuel_cost}%)"
+            self.set_status(f"INSUFFICIENT REACTION MASS ({int(self.player.fuel)}% < {tgt.fuel_cost}%)")
             self.sfx.play("ui")
             return
 
@@ -165,11 +184,13 @@ class Game:
         elif key in (pygame.K_RETURN, pygame.K_KP_ENTER):
             p.docked = False
             p.pos = self.station.pos + self.station.orient.forward * 360.0
-            p.orient.right = -self.station.orient.right.copy()
+            # Keep right-handed orthonormal basis aligned with station exit vector
+            p.orient.right = self.station.orient.right.copy()
             p.orient.up = self.station.orient.up.copy()
             p.orient.forward = self.station.orient.forward.copy()
             p.throttle = 0.35
             p.vel = p.orient.forward * (config.PLAYER_MAX_SPEED * 0.35)
+            self.set_status("LAUNCH CLEARED // SAFE FLIGHT", duration=2.2)
             self.sfx.play("dock")
 
     def run(self):
@@ -202,6 +223,10 @@ class Game:
                             if self.player.target and self.player.target.alive:
                                 self.player.autopilot = not self.player.autopilot
                                 self.sfx.play("ui")
+                        elif event.key == pygame.K_x:
+                            if self.player.match_target_speed():
+                                self.set_status(f"MATCHED SPEED: {int(self.player.throttle * config.PLAYER_MAX_SPEED)} m/s", 1.8)
+                                self.sfx.play("ui")
                         elif event.key == pygame.K_j:
                             self.try_jump_gate()
                         elif event.key == pygame.K_p:
@@ -226,6 +251,14 @@ class Game:
         self.sfx.play("torpedo")
 
     def update_flight(self, dt: float):
+        if self.status_timer > 0.0:
+            self.status_timer = max(0.0, self.status_timer - dt)
+            if self.status_timer == 0.0:
+                self.status_msg = ""
+
+        if self.hit_marker_timer > 0.0:
+            self.hit_marker_timer = max(0.0, self.hit_marker_timer - dt)
+
         keys = pygame.key.get_pressed()
 
         pitch_up = keys[pygame.K_w] or keys[pygame.K_UP] or keys[pygame.K_KP8]
@@ -237,6 +270,7 @@ class Game:
         thr_up = keys[pygame.K_r] or keys[pygame.K_KP_PLUS]
         thr_dn = keys[pygame.K_f] or keys[pygame.K_KP_MINUS] or keys[pygame.K_KP5]
         fire_laser = keys[pygame.K_SPACE] or keys[pygame.K_KP0]
+        fine_aim = bool(keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
 
         controls = {
             "pitch": (1.0 if pitch_up else 0.0) - (1.0 if pitch_dn else 0.0),
@@ -244,6 +278,7 @@ class Game:
             "yaw": (1.0 if yaw_r else 0.0) - (1.0 if yaw_l else 0.0),
             "throttle_delta": (1.0 if thr_up else 0.0) - (1.0 if thr_dn else 0.0),
             "afterburner": bool(keys[pygame.K_TAB]),
+            "fine_aim": fine_aim,
         }
 
         self.player.update(dt, controls)
@@ -256,7 +291,8 @@ class Game:
 
             for wing in (-1.0, 1.0):
                 muzzle = self.player.pos + self.player.orient.forward * 18.0 + self.player.orient.right * (6.0 * wing)
-                vel = self.player.orient.forward * 1250.0 + self.player.vel * 0.25
+                aim_dir = self.player.compute_gimbal_dir(muzzle)
+                vel = aim_dir * config.PLAYER_LASER_SPEED + self.player.vel * 0.25
                 self.projectiles.append(Projectile(muzzle, vel, owner="player", damage=12.0))
             self.sfx.play("laser")
 
@@ -289,15 +325,11 @@ class Game:
 
         docked, msg = self.station.check_docking(self.player)
         if msg:
-            self.status_msg = msg
+            self.set_status(msg, duration=0.4)
         elif self.player.target and self.player.target.kind == "gate":
             g_dist = float(np.linalg.norm(self.player.target.pos - self.player.pos))
             if g_dist < 260.0:
-                self.status_msg = f"IN GATE PROXIMITY: PRESS [J] TO TRANSIT ({self.player.target.fuel_cost}% MASS)"
-            else:
-                self.status_msg = ""
-        else:
-            self.status_msg = ""
+                self.set_status(f"IN GATE PROXIMITY: PRESS [J] TO TRANSIT ({self.player.target.fuel_cost}% MASS)", duration=0.3)
 
         if docked:
             self.player.docked = True
@@ -305,13 +337,38 @@ class Game:
             self.sfx.play("dock")
             return
 
+        # Ship collisions with asteroids and station hull (outside docking corridor)
+        for ent in self.entities:
+            if not ent.alive or ent.kind not in ("asteroid", "station"):
+                continue
+            rel = self.player.pos - ent.pos
+            dist = float(np.linalg.norm(rel))
+            min_dist = ent.radius + config.PLAYER_RADIUS
+            if ent.kind == "station":
+                local_rel = ent.orient.world_to_local(rel)
+                if local_rel[2] > 110.0 and math.hypot(local_rel[0], local_rel[1]) < 115.0:
+                    continue  # Inside docking corridor
+                min_dist = ent.radius * 0.82 + config.PLAYER_RADIUS
+
+            if dist < min_dist and dist > 1e-4:
+                push = rel / dist
+                self.player.pos = ent.pos + push * (min_dist + 4.0)
+                impact_spd = float(np.linalg.norm(self.player.vel))
+                self.player.vel = push * max(60.0, impact_spd * 0.45)
+                dmg = max(8.0, impact_spd * 0.08)
+                self.player.apply_damage(dmg)
+                self.set_status(f"COLLISION WARNING: {ent.name.upper()}", duration=1.5)
+                self.sfx.play("shield_hit")
+                if self.player.hull <= 0:
+                    self.sfx.play("explosion")
+
         for proj in self.projectiles:
             if not proj.alive:
                 continue
             proj.update(dt)
 
             if proj.owner == "enemy":
-                if np.linalg.norm(proj.pos - self.player.pos) < 18.0:
+                if segment_sphere_hit(proj.prev_pos, proj.pos, self.player.pos, 18.0):
                     proj.alive = False
                     self.player.apply_damage(proj.damage)
                     self.sfx.play("shield_hit")
@@ -321,14 +378,18 @@ class Game:
                 for ent in self.entities:
                     if not ent.alive or ent.kind in ("station", "gate"):
                         continue
-                    if np.linalg.norm(proj.pos - ent.pos) < ent.radius:
+                    if segment_sphere_hit(proj.prev_pos, proj.pos, ent.pos, ent.radius):
                         proj.alive = False
                         if ent.kind == "enemy":
                             ent.hull -= proj.damage
+                            ent.hit_flash = 0.09
+                            self.hit_marker_timer = 0.12
                             if ent.hull <= 0:
                                 ent.alive = False
                                 self.player.credits += ent.bounty
                                 self.player.kills += 1
+                                self.spawn_explosion(ent.pos, color=config.HUD_AMBER, count=20)
+                                self.set_status(f"DESTROYED {ent.name.upper()} (+{ent.bounty} CR)", duration=2.2)
                                 self.sfx.play("explosion")
                                 if self.player.target == ent:
                                     self.cycle_target()
@@ -336,8 +397,12 @@ class Game:
                                 self.sfx.play("hit")
                         break
 
+        for s in self.sparks:
+            s.update(dt)
+
         self.entities = [e for e in self.entities if e.alive]
         self.projectiles = [p for p in self.projectiles if p.alive]
+        self.sparks = [s for s in self.sparks if s.alive]
 
     def render(self):
         self.screen.fill(config.BG_COLOR)
@@ -359,6 +424,10 @@ class Game:
             self.screen, self.projectiles, self.player.pos, self.player.orient,
             self.width, self.height, self.focal_length
         )
+        draw_sparks(
+            self.screen, self.sparks, self.player.pos, self.player.orient,
+            self.width, self.height, self.focal_length
+        )
 
         draw_hud(
             self.screen, self.font, self.small_font,
@@ -366,6 +435,7 @@ class Game:
             self.sector_info,
             self.width, self.height, self.focal_length,
             msg_banner=self.status_msg,
+            hit_marker_timer=self.hit_marker_timer,
         )
 
         if self.paused:
