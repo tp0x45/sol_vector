@@ -289,3 +289,24 @@ def create_asteroid_mesh(radius=45.0, seed=1) -> WireframeMesh:
         [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
     ]
     return WireframeMesh(verts, faces)
+
+
+def compute_depth_color(base_color: tuple[int, int, int], distance: float) -> tuple[int, int, int]:
+    """Attenuate wireframe color smoothly with distance for stronger 3D depth perception."""
+    factor = 1.0 - float(np.clip((distance - 700.0) / 5200.0, 0.0, 0.65))
+    return (
+        int(base_color[0] * factor),
+        int(base_color[1] * factor),
+        int(base_color[2] * factor),
+    )
+
+
+def map_mouse_axis(offset_norm: float, deadzone: float = 0.08) -> float:
+    """Apply deadzone and smooth quadratic response curve to normalized mouse offset [-1, 1]."""
+    clamped = float(np.clip(offset_norm, -1.0, 1.0))
+    mag = abs(clamped)
+    if mag <= deadzone:
+        return 0.0
+    scaled = (mag - deadzone) / (1.0 - deadzone)
+    curved = 0.35 * scaled + 0.65 * (scaled * scaled)
+    return math.copysign(curved, clamped)

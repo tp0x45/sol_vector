@@ -3,7 +3,7 @@ import math
 import pygame
 import numpy as np
 import config
-from engine3d import project_point, project_local_point, clip_segment_near, normalize
+from engine3d import project_point, project_local_point, clip_segment_near, normalize, compute_depth_color
 from upgrades import UPGRADE_CATALOG, MAX_UPGRADE_LEVEL, get_next_upgrade_cost
 
 SECTOR_MAP_POS = {

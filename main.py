@@ -6,7 +6,7 @@ import numpy as np
 import pygame
 
 import config
-from engine3d import build_starfield, normalize, segment_sphere_hit
+from engine3d import build_starfield, normalize, segment_sphere_hit, map_mouse_axis
 from entities import (
     PlayerShip,
     CoriolisStation,
