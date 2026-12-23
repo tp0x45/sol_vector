@@ -7,7 +7,18 @@ import pygame
 
 import config
 from engine3d import build_starfield, normalize, segment_sphere_hit
-from entities import PlayerShip, CoriolisStation, JumpBuoy, EnemyRaider, Asteroid, Projectile, Spark
+from entities import (
+    PlayerShip,
+    CoriolisStation,
+    JumpBuoy,
+    EnemyRaider,
+    EnemyGunship,
+    CargoHauler,
+    PatrolCorvette,
+    Asteroid,
+    Projectile,
+    Spark,
+)
 from sound import SoundBank
 from solar_map import SECTORS
 from upgrades import UPGRADE_CATALOG
@@ -40,6 +51,7 @@ class Game:
         self.star_dirs = build_starfield(380)
         self.paused = False
         self.show_map = False
+        self.mouse_flight = False
         self.status_msg = ""
         self.status_timer = 0.0
         self.comms_msg = ""
@@ -114,6 +126,10 @@ class Game:
         self.sparks = []
         self.set_status(f"ARRIVED: {self.sector_info['name']}", duration=3.0)
 
+        # Spawn ambient friendly traffic (Cargo Hauler + Patrol Corvette)
+        self.entities.append(CargoHauler(f"{sector_id} Freighter", self.station.pos, orbit_radius=1250.0, phase=0.8))
+        self.entities.append(PatrolCorvette(f"SD Patrol {sector_id[:3]}", self.station.pos))
+
         links = self.sector_info["links"]
         for idx, link in enumerate(links):
             angle = (idx - (len(links) - 1) * 0.5) * 0.85
@@ -138,21 +154,25 @@ class Game:
             raider_count = max(raider_count, needed)
             self.set_comms(active_m["comms_enter"], duration=5.0)
 
-        self.spawn_raider_wave(raider_count, silent=True)
+        include_gunship = sector_id in ("VESTA", "EROS", "MARS", "GANYMEDE", "EUROPA")
+        self.spawn_raider_wave(raider_count, silent=True, include_gunship=include_gunship)
         self.player.target = self.station
 
-    def spawn_raider_wave(self, count=2, silent=False):
+    def spawn_raider_wave(self, count=2, silent=False, include_gunship=False):
         rng = np.random.default_rng()
         for i in range(count):
             offset = rng.uniform(-1100.0, 1100.0, size=3)
             offset[2] = abs(offset[2]) + 1100.0
-            raider = EnemyRaider(f"Belt Raider {len(self.entities)}", self.player.pos + offset, ai_seed=i)
-            self.entities.append(raider)
+            if include_gunship and i == count - 1:
+                ship = EnemyGunship(f"Syndicate Gunship {len(self.entities)}", self.player.pos + offset, ai_seed=i)
+            else:
+                ship = EnemyRaider(f"Belt Raider {len(self.entities)}", self.player.pos + offset, ai_seed=i)
+            self.entities.append(ship)
         if not silent:
             self.sfx.play("ui")
 
     def cycle_target(self):
-        candidates = [e for e in self.entities if e.alive and e.kind in ("enemy", "station", "gate")]
+        candidates = [e for e in self.entities if e.alive and e.kind in ("enemy", "station", "gate", "friendly")]
         if not candidates:
             self.player.target = None
             return
@@ -283,7 +303,6 @@ class Game:
                         save_game(p, self.sector_id, self.missions)
                     self.sfx.play("ui")
         else:
-            # Missions tab
             if key in (pygame.K_1, pygame.K_KP1):
                 if self.missions.get_active_mission():
                     ok, msg = self.missions.claim_reward(p)
@@ -314,6 +333,11 @@ class Game:
                 if event.type == pygame.QUIT:
                     pygame.quit()
                     sys.exit()
+                elif event.type == pygame.MOUSEWHEEL and self.mouse_flight and not self.paused and not self.show_map and not self.player.docked:
+                    self.player.throttle = float(np.clip(self.player.throttle + event.y * 0.08, 0.0, 1.0))
+                elif event.type == pygame.MOUSEBUTTONDOWN and self.mouse_flight and not self.paused and not self.show_map and not self.player.docked and self.player.hull > 0:
+                    if event.button == 3 and self.player.torpedoes > 0:
+                        self.fire_torpedo()
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         if self.show_map:
@@ -329,6 +353,10 @@ class Game:
                     elif event.key in (pygame.K_g, pygame.K_F2) and not self.player.docked and self.player.hull > 0:
                         self.show_map = not self.show_map
                         self.paused = False
+                        self.sfx.play("ui")
+                    elif event.key == pygame.K_F3:
+                        self.mouse_flight = not self.mouse_flight
+                        self.set_status("MOUSE STEERING: ON (LMB=LASER, RMB=TORP)" if self.mouse_flight else "MOUSE STEERING: OFF", 2.2)
                         self.sfx.play("ui")
                     elif event.key == pygame.K_F11:
                         self.cycle_resolution()
@@ -367,12 +395,14 @@ class Game:
                         elif event.key == pygame.K_j:
                             self.try_jump_gate()
                         elif event.key == pygame.K_p:
-                            self.spawn_raider_wave(2)
+                            self.spawn_raider_wave(2, include_gunship=True)
                         elif event.key in (pygame.K_m, pygame.K_KP_PERIOD) and self.player.torpedoes > 0:
                             self.fire_torpedo()
 
-            if not self.paused and not self.show_map and not self.player.docked and self.player.hull > 0:
+            in_flight = not self.paused and not self.show_map and not self.player.docked and self.player.hull > 0
+            if in_flight:
                 self.update_flight(dt)
+            self.sfx.update_engine_hum(self.player.throttle, self.player.afterburner, active=in_flight)
 
             self.render()
 
@@ -412,10 +442,24 @@ class Game:
         fire_laser = keys[pygame.K_SPACE] or keys[pygame.K_KP0]
         fine_aim = bool(keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
 
+        pitch_in = (1.0 if pitch_up else 0.0) - (1.0 if pitch_dn else 0.0)
+        yaw_in = (1.0 if yaw_r else 0.0) - (1.0 if yaw_l else 0.0)
+
+        if self.mouse_flight:
+            mx, my = pygame.mouse.get_pos()
+            dx = (mx - self.width * 0.5) / (self.width * 0.35)
+            dy = (self.height * 0.5 - my) / (self.height * 0.35)
+            if abs(dx) > 0.06:
+                yaw_in = float(np.clip(yaw_in + dx, -1.0, 1.0))
+            if abs(dy) > 0.06:
+                pitch_in = float(np.clip(pitch_in + dy, -1.0, 1.0))
+            if pygame.mouse.get_pressed()[0]:
+                fire_laser = True
+
         controls = {
-            "pitch": (1.0 if pitch_up else 0.0) - (1.0 if pitch_dn else 0.0),
+            "pitch": pitch_in,
             "roll": (1.0 if roll_r else 0.0) - (1.0 if roll_l else 0.0),
-            "yaw": (1.0 if yaw_r else 0.0) - (1.0 if yaw_l else 0.0),
+            "yaw": yaw_in,
             "throttle_delta": (1.0 if thr_up else 0.0) - (1.0 if thr_dn else 0.0),
             "afterburner": bool(keys[pygame.K_TAB]),
             "fine_aim": fine_aim,
@@ -456,12 +500,15 @@ class Game:
         for ent in self.entities:
             if not ent.alive:
                 continue
-            if ent.kind in ("station", "gate"):
+            if ent.kind in ("station", "gate", "asteroid"):
                 ent.update(dt)
             elif ent.kind == "enemy":
                 ent.update(dt, self.player, self.projectiles)
-            elif ent.kind == "asteroid":
-                ent.update(dt)
+            elif ent.kind == "friendly":
+                if isinstance(ent, PatrolCorvette):
+                    ent.update(dt, self.entities, self.projectiles)
+                else:
+                    ent.update(dt)
 
         docked, msg = self.station.check_docking(self.player)
         if msg:
@@ -518,28 +565,31 @@ class Game:
                         self.sfx.play("explosion")
             else:
                 for ent in self.entities:
-                    if not ent.alive or ent.kind in ("station", "gate"):
+                    if not ent.alive or ent.kind in ("station", "gate", "friendly"):
                         continue
                     if segment_sphere_hit(proj.prev_pos, proj.pos, ent.pos, ent.radius):
                         proj.alive = False
                         if ent.kind == "enemy":
                             ent.hull -= proj.damage
                             ent.hit_flash = 0.09
-                            self.hit_marker_timer = 0.12
+                            if proj.owner == "player":
+                                self.hit_marker_timer = 0.12
                             if ent.hull <= 0:
                                 ent.alive = False
-                                self.player.credits += ent.bounty
-                                self.player.kills += 1
                                 self.spawn_explosion(ent.pos, color=config.HUD_AMBER, count=20)
-                                self.set_status(f"DESTROYED {ent.name.upper()} (+{ent.bounty} CR)", duration=2.2)
-                                completed, comms = self.missions.record_kill(self.sector_id)
-                                if completed and comms:
-                                    self.set_comms(comms, duration=6.0)
                                 self.sfx.play("explosion")
+                                if proj.owner == "player":
+                                    self.player.credits += ent.bounty
+                                    self.player.kills += 1
+                                    self.set_status(f"DESTROYED {ent.name.upper()} (+{ent.bounty} CR)", duration=2.2)
+                                    completed, comms = self.missions.record_kill(self.sector_id)
+                                    if completed and comms:
+                                        self.set_comms(comms, duration=6.0)
                                 if self.player.target == ent:
                                     self.cycle_target()
                             else:
-                                self.sfx.play("hit")
+                                if proj.owner == "player":
+                                    self.sfx.play("hit")
                         break
 
         for s in self.sparks:
@@ -584,6 +634,7 @@ class Game:
             comms_msg=self.comms_msg,
             active_mission=self.missions.get_active_mission(),
             mission_progress=self.missions.progress,
+            mouse_flight=self.mouse_flight,
         )
 
         if self.paused:

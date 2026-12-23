@@ -182,6 +182,96 @@ def create_raider_mesh(scale=22.0) -> WireframeMesh:
     return WireframeMesh(verts, faces)
 
 
+def create_gunship_mesh(scale=30.0) -> WireframeMesh:
+    """Heavy twin-hull Syndicate Gunship wireframe."""
+    s = scale
+    verts = [
+        [ 0.0,      0.15 * s,  1.5 * s],   # 0 nose
+        [-1.4 * s,  0.35 * s,  0.4 * s],   # 1 front-left top
+        [ 1.4 * s,  0.35 * s,  0.4 * s],   # 2 front-right top
+        [-1.4 * s, -0.35 * s,  0.4 * s],   # 3 front-left bot
+        [ 1.4 * s, -0.35 * s,  0.4 * s],   # 4 front-right bot
+        [-1.6 * s,  0.45 * s, -1.2 * s],   # 5 rear-left top
+        [ 1.6 * s,  0.45 * s, -1.2 * s],   # 6 rear-right top
+        [-1.6 * s, -0.45 * s, -1.2 * s],   # 7 rear-left bot
+        [ 1.6 * s, -0.45 * s, -1.2 * s],   # 8 rear-right bot
+    ]
+    faces = [
+        [0, 2, 1],
+        [0, 3, 4],
+        [0, 1, 3],
+        [0, 4, 2],
+        [1, 2, 6, 5],
+        [4, 3, 7, 8],
+        [1, 5, 7, 3],
+        [2, 4, 8, 6],
+        [5, 6, 8, 7],
+    ]
+    return WireframeMesh(verts, faces)
+
+
+def create_hauler_mesh(scale=36.0) -> WireframeMesh:
+    """Boxy orbital cargo hauler with tapered bridge."""
+    s = scale
+    verts = [
+        [-0.5 * s,  0.4 * s,  1.6 * s],  # 0 bridge FL top
+        [ 0.5 * s,  0.4 * s,  1.6 * s],  # 1 bridge FR top
+        [ 0.5 * s, -0.4 * s,  1.6 * s],  # 2 bridge FR bot
+        [-0.5 * s, -0.4 * s,  1.6 * s],  # 3 bridge FL bot
+        [-0.9 * s,  0.65 * s,  0.7 * s], # 4 hull FL top
+        [ 0.9 * s,  0.65 * s,  0.7 * s], # 5 hull FR top
+        [ 0.9 * s, -0.65 * s,  0.7 * s], # 6 hull FR bot
+        [-0.9 * s, -0.65 * s,  0.7 * s], # 7 hull FL bot
+        [-0.9 * s,  0.65 * s, -1.6 * s], # 8 hull RL top
+        [ 0.9 * s,  0.65 * s, -1.6 * s], # 9 hull RR top
+        [ 0.9 * s, -0.65 * s, -1.6 * s], # 10 hull RR bot
+        [-0.9 * s, -0.65 * s, -1.6 * s], # 11 hull RL bot
+    ]
+    faces = [
+        [0, 3, 2, 1],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7],
+        [4, 5, 9, 8],
+        [5, 6, 10, 9],
+        [6, 7, 11, 10],
+        [7, 4, 8, 11],
+        [8, 9, 10, 11],
+    ]
+    return WireframeMesh(verts, faces)
+
+
+def create_corvette_mesh(scale=26.0) -> WireframeMesh:
+    """Sleek Solar Directorate patrol corvette."""
+    s = scale
+    verts = [
+        [ 0.0,      0.0,      2.0 * s],   # 0 needle nose
+        [-0.7 * s,  0.3 * s,  0.2 * s],   # 1 mid-L top
+        [ 0.7 * s,  0.3 * s,  0.2 * s],   # 2 mid-R top
+        [-0.7 * s, -0.3 * s,  0.2 * s],   # 3 mid-L bot
+        [ 0.7 * s, -0.3 * s,  0.2 * s],   # 4 mid-R bot
+        [-1.3 * s,  0.15 * s, -1.3 * s],  # 5 fin-L
+        [ 1.3 * s,  0.15 * s, -1.3 * s],  # 6 fin-R
+        [ 0.0,      0.55 * s, -1.2 * s],  # 7 dorsal spine
+        [ 0.0,     -0.35 * s, -1.2 * s],  # 8 ventral keel
+    ]
+    faces = [
+        [0, 2, 1],
+        [0, 3, 4],
+        [0, 1, 3],
+        [0, 4, 2],
+        [1, 2, 7],
+        [1, 7, 5],
+        [2, 6, 7],
+        [3, 8, 4],
+        [3, 5, 8],
+        [4, 8, 6],
+        [5, 7, 6, 8],
+    ]
+    return WireframeMesh(verts, faces)
+
+
 def create_asteroid_mesh(radius=45.0, seed=1) -> WireframeMesh:
     rng = np.random.default_rng(seed)
     phi = (1.0 + math.sqrt(5.0)) / 2.0

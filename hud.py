@@ -6,7 +6,6 @@ import config
 from engine3d import project_point, project_local_point, clip_segment_near, normalize
 from upgrades import UPGRADE_CATALOG, MAX_UPGRADE_LEVEL, get_next_upgrade_cost
 
-# Normalized 2D star-chart coordinates for the 7 Sol System sectors
 SECTOR_MAP_POS = {
     "LUNA": (0.14, 0.50),
     "MARS": (0.30, 0.36),
@@ -74,9 +73,14 @@ def draw_projectiles(surface, projectiles, cam_pos, cam_orient, width, height, f
         tail = p.pos - p.vel * (0.045 if p.is_torpedo else 0.025)
         p2 = project_point(cam_pos, cam_orient, tail, width, height, focal_length)
         if p1 and p2:
-            col = config.HUD_WHITE if p.owner == "player" else config.HUD_RED
             if p.is_torpedo:
                 col = config.HUD_AMBER
+            elif p.owner == "player":
+                col = config.HUD_WHITE
+            elif p.owner == "friendly":
+                col = config.HUD_CYAN
+            else:
+                col = config.HUD_RED
             pygame.draw.line(surface, col, (p1[0], p1[1]), (p2[0], p2[1]), 2 if p.is_torpedo else 1)
 
 
@@ -166,12 +170,17 @@ def draw_nav_compass(surface, small_font, player, width, height):
 def draw_hud(
     surface, font, small_font, player, entities, projectiles, sector_info,
     width, height, focal_length, msg_banner="", hit_marker_timer=0.0,
-    comms_msg="", active_mission=None, mission_progress=0,
+    comms_msg="", active_mission=None, mission_progress=0, mouse_flight=False,
 ):
     cx, cy = width // 2, height // 2
 
     gimbal_r = int(focal_length * math.tan(math.radians(config.PLAYER_LASER_GIMBAL_DEG)))
     pygame.draw.circle(surface, (28, 70, 52), (cx, cy), gimbal_r, 1)
+
+    if mouse_flight:
+        mx, my = pygame.mouse.get_pos()
+        pygame.draw.line(surface, config.HUD_DIM, (cx, cy), (mx, my), 1)
+        pygame.draw.circle(surface, config.HUD_CYAN, (mx, my), 5, 1)
 
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx - 14, cy), (cx - 5, cy), 2)
     pygame.draw.line(surface, config.HUD_PRIMARY, (cx + 5, cy), (cx + 14, cy), 2)
@@ -224,6 +233,8 @@ def draw_hud(
         ]
         if tgt.kind == "enemy":
             t_lines.append(f"HULL: {int((tgt.hull / tgt.max_hull) * 100)}%")
+        elif tgt.kind == "friendly":
+            t_lines.append("IFF: FRIENDLY VESSEL")
         elif tgt.kind == "station":
             t_lines.append("DOCK: APPROACH < 85 m/s")
         elif tgt.kind == "gate":
@@ -239,10 +250,11 @@ def draw_hud(
 
     speed = int(np.linalg.norm(player.vel))
     ab_tag = " [BURN]" if player.afterburner else ""
+    mf_tag = "  [MOUSE]" if mouse_flight else ""
     left_lines = [
         f"SECTOR: {sector_info['name']}",
         f"VEL : {speed:04d} m/s{ab_tag}",
-        f"THR : {int(player.throttle * 100):03d}%",
+        f"THR : {int(player.throttle * 100):03d}%{mf_tag}",
         f"TORP: {player.torpedoes}/{player.max_torpedoes}   CR: {player.credits}",
     ]
     if active_mission:
@@ -273,8 +285,8 @@ def draw_hud(
 
     help_lines = [
         "[F1] HELP   [G] SOL MAP",
-        "[N] NAV     [C] AUTO",
-        "[X] MATCH   [J] JUMP",
+        "[F3] MOUSE  [C] AUTO",
+        "[N] NAV  [X] MATCH  [J] JUMP",
         "[T] TGT [SPC] FIRE [M] TORP",
     ]
     for i, line in enumerate(help_lines):
@@ -319,13 +331,11 @@ def draw_solar_map_overlay(surface, font, small_font, sectors, current_sector_id
     map_x, map_y = bx + 36, by + 84
     map_w, map_h = box_w - 72, box_h - 156
 
-    # Compute pixel positions for all sectors
     node_pos = {}
     for sid in sectors:
         nx, ny = SECTOR_MAP_POS.get(sid, (0.5, 0.5))
         node_pos[sid] = (int(map_x + nx * map_w), int(map_y + ny * map_h))
 
-    # Draw orbital transit links & fuel cost labels
     drawn_links = set()
     for sid, info in sectors.items():
         p1 = node_pos[sid]
@@ -347,7 +357,6 @@ def draw_solar_map_overlay(surface, font, small_font, sectors, current_sector_id
             pygame.draw.rect(surface, (6, 14, 20), (mx - 14, my - 9, 28, 18))
             surface.blit(cost_lbl, (mx - cost_lbl.get_width() // 2, my - 8))
 
-    # Draw sector nodes
     mission_sector = active_mission["sector"] if active_mission else None
     for sid, info in sectors.items():
         px, py = node_pos[sid]
@@ -374,7 +383,6 @@ def draw_solar_map_overlay(surface, font, small_font, sectors, current_sector_id
         th_lbl = small_font.render(info.get("threat", ""), True, config.HUD_DIM)
         surface.blit(th_lbl, (px - th_lbl.get_width() // 2, py + 32))
 
-    # Footer legend
     pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + box_h - 54), (bx + box_w - 20, by + box_h - 54), 1)
     if active_mission:
         leg = f"ACTIVE CONTRACT: {active_mission['title']} -> TARGET SECTOR: {active_mission['sector']}"
@@ -401,12 +409,12 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("SIMULATION PAUSED // TACTICAL FLIGHT MANUAL", config.HUD_WHITE, font),
         (f"CURRENT SECTOR: {sector_info['name']}  |  THREAT: {sector_info['threat']}", config.HUD_CYAN, small_font),
         ("----------------------------------------------------------------------", config.HUD_DIM, small_font),
-        ("FLIGHT & PROPULSION (KEYBOARD OR NUMERIC KEYPAD):", config.HUD_AMBER, small_font),
+        ("FLIGHT & PROPULSION (KEYBOARD, NUMPAD OR [F3] MOUSE FLIGHT):", config.HUD_AMBER, small_font),
         ("  [W / S] or [Up / Down] or [KP8 / KP2]    : Pitch Nose Up / Down", config.HUD_PRIMARY, small_font),
         ("  [A / D] or [Left / Right] or [KP4 / KP6] : Roll Left / Right", config.HUD_PRIMARY, small_font),
         ("  [Q / E] or [KP7 / KP9]                   : Yaw Left / Right", config.HUD_PRIMARY, small_font),
-        ("  [R / F] or [KP+ / KP-] or [KP5]          : Throttle Up / Down", config.HUD_PRIMARY, small_font),
-        ("  [X] : Match Target Speed   [SHIFT] : Fine-Aim   [TAB] : Torch Boost", config.HUD_PRIMARY, small_font),
+        ("  [R / F] or [KP+ / KP-] or [Mouse Wheel]  : Throttle Up / Down", config.HUD_PRIMARY, small_font),
+        ("  [F3] : Toggle Mouse Steering (LMB=Laser, RMB=Torp)  [X] : Match Spd", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
         ("NAVIGATION, MAP & STATION TERMINAL:", config.HUD_AMBER, small_font),
         ("  [G / F2] : Sol System Transit Map   [N] : Waypoints   [C] : Auto-Pilot", config.HUD_CYAN, small_font),
@@ -415,8 +423,8 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("  * Progress auto-saves at stations and transit jumps (save.json)", config.HUD_WHITE, small_font),
         ("", config.HUD_WHITE, small_font),
         ("WEAPONS & UTILITY (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
-        ("  [T] : Cycle Combat/All Targets   [SPACE / KP0] : Gimbaled Lasers", config.HUD_PRIMARY, small_font),
-        ("  [M / KP.] : Fire Guided Torpedo (Wait for Red Lock Ring)", config.HUD_PRIMARY, small_font),
+        ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY, small_font),
+        ("  [M / KP. / RMB] : Fire Guided Torpedo   [SHIFT] : Fine-Aim", config.HUD_PRIMARY, small_font),
         ("  [F11] : Cycle Resolution   [P] : Spawn Raiders   [ESC] : Quit", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
         ("PRESS [F1] TO RESUME FLIGHT", config.HUD_WHITE, font),
@@ -494,7 +502,6 @@ def draw_docked_overlay(
             surface.blit(desc_surf, (bx + 24, y + 18))
             y += 44
     else:
-        # Missions tab
         active = mission_mgr.get_active_mission() if mission_mgr else None
         if active:
             prog = mission_mgr.progress

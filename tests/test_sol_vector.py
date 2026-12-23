@@ -2,8 +2,23 @@ import math
 import tempfile
 from pathlib import Path
 import numpy as np
-from engine3d import Orientation, clip_segment_near, segment_sphere_hit, normalize
-from entities import PlayerShip, CoriolisStation, EnemyRaider
+from engine3d import (
+    Orientation,
+    clip_segment_near,
+    segment_sphere_hit,
+    normalize,
+    create_gunship_mesh,
+    create_hauler_mesh,
+    create_corvette_mesh,
+)
+from entities import (
+    PlayerShip,
+    CoriolisStation,
+    EnemyRaider,
+    EnemyGunship,
+    CargoHauler,
+    PatrolCorvette,
+)
 from upgrades import compute_ship_stats, get_next_upgrade_cost, MAX_UPGRADE_LEVEL
 from missions import MissionManager, CAMPAIGN_MISSIONS
 from save_system import save_game, load_game, delete_save
@@ -119,13 +134,11 @@ def test_mission_lifecycle_and_sector_filtering():
     m1 = mm.get_active_mission()
     assert m1["id"] == CAMPAIGN_MISSIONS[0]["id"]
 
-    # Kill in wrong sector should not count
     completed, comms = mm.record_kill("MARS")
     assert completed is False
     assert comms is None
     assert mm.progress == 0
 
-    # Kills in target sector (CERES) should advance and complete
     completed1, _ = mm.record_kill("CERES")
     assert completed1 is False
     assert mm.progress == 1
@@ -135,14 +148,12 @@ def test_mission_lifecycle_and_sector_filtering():
     assert comms2 is not None
     assert mm.is_active_complete() is True
 
-    # Claim reward
-    claimed, msg = mm.claim_reward(player)
+    claimed, _ = mm.claim_reward(player)
     assert claimed is True
     assert player.credits == start_credits + m1["reward"]
     assert m1["id"] in mm.completed_ids
     assert mm.get_active_mission() is None
 
-    # Next mission should be VESTA
     nxt = mm.get_next_available_mission()
     assert nxt["sector"] == "VESTA"
 
@@ -191,3 +202,31 @@ def test_save_and_load_roundtrip_with_missions():
 
         assert delete_save(path=save_path) is True
         assert load_game(path=save_path) is None
+
+
+def test_new_vessel_meshes_and_entities():
+    for mesh_fn in (create_gunship_mesh, create_hauler_mesh, create_corvette_mesh):
+        m = mesh_fn()
+        assert len(m.vertices) >= 9
+        assert len(m.faces) >= 8
+        assert len(m.face_normals) == len(m.faces)
+
+    gunship = EnemyGunship("Gunship-1", pos=(0.0, 0.0, 1000.0))
+    assert gunship.hull == 125.0
+    assert gunship.bounty == 900
+
+    hauler = CargoHauler("Freighter-1", center_pos=(0.0, 0.0, 0.0))
+    old_pos = hauler.pos.copy()
+    hauler.update(0.1)
+    assert not np.allclose(hauler.pos, old_pos)
+
+
+def test_patrol_corvette_engages_nearby_enemy():
+    corvette = PatrolCorvette("SD Patrol", station_pos=(0.0, 0.0, 0.0))
+    corvette.pos = np.array([0.0, 0.0, 0.0])
+    enemy = EnemyRaider("Raider", pos=(0.0, 0.0, 600.0))
+    corvette.fire_timer = 0.0
+    projectiles = []
+    corvette.update(0.1, [corvette, enemy], projectiles)
+    assert len(projectiles) == 1
+    assert projectiles[0].owner == "friendly"

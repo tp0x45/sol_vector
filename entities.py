@@ -7,6 +7,9 @@ from engine3d import (
     create_coriolis_station_mesh,
     create_jump_buoy_mesh,
     create_raider_mesh,
+    create_gunship_mesh,
+    create_hauler_mesh,
+    create_corvette_mesh,
     create_asteroid_mesh,
 )
 import config
@@ -28,7 +31,6 @@ class PlayerShip:
         self.throttle = 0.0
         self.afterburner = False
 
-        # Smoothed rotational inputs for keyboard comfort
         self._smooth_pitch = 0.0
         self._smooth_roll = 0.0
         self._smooth_yaw = 0.0
@@ -365,6 +367,157 @@ class EnemyRaider(SpaceEntity):
             bolt_pos = self.pos + self.orient.forward * 34.0
             bolt_vel = self.orient.forward * 1050.0 + self.vel * 0.25
             projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=8.0))
+
+
+class EnemyGunship(SpaceEntity):
+    """Heavy Syndicate Gunship: high hull, slower turn, dual-barrel cannon burst."""
+    def __init__(self, name: str, pos, ai_seed=0):
+        super().__init__(
+            name=name,
+            kind="enemy",
+            pos=pos,
+            mesh=create_gunship_mesh(30.0),
+            color=config.HUD_ORANGE,
+            radius=config.GUNSHIP_HIT_RADIUS,
+        )
+        self.hull = 125.0
+        self.max_hull = 125.0
+        self.fire_timer = 2.0 + (ai_seed % 3) * 0.4
+        self.state = "ATTACK"
+        self.evade_timer = 0.0
+        self.bounty = 900
+
+    def update(self, dt: float, player: PlayerShip, projectiles: list):
+        if not self.alive:
+            return
+        if self.hit_flash > 0.0:
+            self.hit_flash = max(0.0, self.hit_flash - dt)
+
+        to_player = player.pos - self.pos
+        dist = float(np.linalg.norm(to_player))
+        dir_to_player = normalize(to_player)
+
+        if self.state == "EVADE":
+            self.evade_timer -= dt
+            desired_dir = normalize(-dir_to_player + self.orient.right * 0.5)
+            if self.evade_timer <= 0:
+                self.state = "ATTACK"
+        else:
+            desired_dir = dir_to_player
+            if dist < 440.0:
+                self.state = "EVADE"
+                self.evade_timer = 2.8
+
+        local_target = self.orient.world_to_local(desired_dir)
+        turn_rate = config.GUNSHIP_TURN_RATE * dt
+        if abs(local_target[0]) > 0.04:
+            self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
+        if abs(local_target[1]) > 0.04:
+            self.orient.pitch(math.copysign(min(abs(local_target[1]), turn_rate), local_target[1]))
+
+        self.vel = self.orient.forward * config.GUNSHIP_SPEED
+        self.pos += self.vel * dt
+
+        self.fire_timer -= dt
+        aim_dot = float(np.dot(self.orient.forward, dir_to_player))
+        if self.state == "ATTACK" and dist < 2000.0 and aim_dot > 0.92 and self.fire_timer <= 0.0:
+            self.fire_timer = 1.9
+            for wing in (-1.0, 1.0):
+                bolt_pos = self.pos + self.orient.forward * 42.0 + self.orient.right * (14.0 * wing)
+                bolt_vel = self.orient.forward * 1020.0 + self.vel * 0.2
+                projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=10.0))
+
+
+class CargoHauler(SpaceEntity):
+    """Neutral orbital freighter flying a steady patrol loop near the station."""
+    def __init__(self, name: str, center_pos, orbit_radius=1200.0, phase=0.0):
+        start = np.array(center_pos, dtype=np.float64) + np.array([math.cos(phase) * orbit_radius, 180.0, math.sin(phase) * orbit_radius])
+        super().__init__(
+            name=name,
+            kind="friendly",
+            pos=start,
+            mesh=create_hauler_mesh(34.0),
+            color=config.HUD_PRIMARY,
+            radius=48.0,
+        )
+        self.center = np.array(center_pos, dtype=np.float64)
+        self.orbit_radius = orbit_radius
+        self.angle = phase
+        self.angular_speed = 0.065
+
+    def update(self, dt: float):
+        self.angle += self.angular_speed * dt
+        target_pos = self.center + np.array([
+            math.cos(self.angle) * self.orbit_radius,
+            180.0 * math.sin(self.angle * 0.5),
+            math.sin(self.angle) * self.orbit_radius,
+        ])
+        diff = target_pos - self.pos
+        dist = float(np.linalg.norm(diff))
+        if dist > 1e-3:
+            fwd = diff / dist
+            self.orient.forward = fwd
+            self.orient.right = normalize(np.cross(np.array([0.0, 1.0, 0.0]), fwd))
+            self.orient.up = normalize(np.cross(fwd, self.orient.right))
+            self.vel = fwd * min(95.0, dist / max(dt, 1e-3))
+            self.pos += self.vel * dt
+
+
+class PatrolCorvette(SpaceEntity):
+    """Friendly Solar Directorate patrol corvette that orbits the station and fires on raiders."""
+    def __init__(self, name: str, station_pos):
+        start = np.array(station_pos, dtype=np.float64) + np.array([-650.0, 120.0, -450.0])
+        super().__init__(
+            name=name,
+            kind="friendly",
+            pos=start,
+            mesh=create_corvette_mesh(24.0),
+            color=config.HUD_CYAN,
+            radius=32.0,
+        )
+        self.station_pos = np.array(station_pos, dtype=np.float64)
+        self.fire_timer = 1.2
+        self.orbit_angle = 0.0
+
+    def update(self, dt: float, entities: list, projectiles: list):
+        self.orbit_angle += 0.14 * dt
+        # Find nearest hostile within 2200m
+        nearest_enemy = None
+        nearest_dist = 2200.0
+        for e in entities:
+            if e.alive and e.kind == "enemy":
+                d = float(np.linalg.norm(e.pos - self.pos))
+                if d < nearest_dist:
+                    nearest_dist = d
+                    nearest_enemy = e
+
+        if nearest_enemy is not None:
+            desired_dir = normalize(nearest_enemy.pos - self.pos)
+        else:
+            patrol_pt = self.station_pos + np.array([
+                math.cos(self.orbit_angle) * 750.0,
+                140.0,
+                math.sin(self.orbit_angle) * 750.0,
+            ])
+            desired_dir = normalize(patrol_pt - self.pos)
+
+        local = self.orient.world_to_local(desired_dir)
+        turn = 1.15 * dt
+        if abs(local[0]) > 0.03:
+            self.orient.yaw(math.copysign(min(abs(local[0]), turn), local[0]))
+        if abs(local[1]) > 0.03:
+            self.orient.pitch(math.copysign(min(abs(local[1]), turn), local[1]))
+
+        self.vel = self.orient.forward * 155.0
+        self.pos += self.vel * dt
+
+        self.fire_timer -= dt
+        if nearest_enemy is not None and nearest_dist < 1600.0 and self.fire_timer <= 0.0:
+            if float(np.dot(self.orient.forward, desired_dir)) > 0.92:
+                self.fire_timer = 1.4
+                bolt_pos = self.pos + self.orient.forward * 36.0
+                bolt_vel = self.orient.forward * 1150.0 + self.vel * 0.2
+                projectiles.append(Projectile(bolt_pos, bolt_vel, owner="friendly", damage=10.0))
 
 
 class Asteroid(SpaceEntity):

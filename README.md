@@ -2,13 +2,13 @@
 
 **Sol Vector** is a cross-platform 3D wireframe space combat, flight, and orbital navigation simulation written in Python (`pygame-ce` + `numpy`). Set in an original hard-sci-fi Solar System (2314 AD), it features zero external binary assets—all 3D meshes, HUD graphics, and 16-bit synth sound effects are generated procedurally in code.
 
-## Key Features (`v0.2.5`)
-* **Backface-Culled 3D Wireframe Engine:** Gimbal-lock-free orthonormal orientation, near-plane edge clipping, rotating Coriolis stations, octagonal transit gates, raiders, and deterministic asteroid fields.
-* **Tactical Combat & Flight:** Gimbaled pulse lasers (`6.5°` assist cone), guided torpedoes with lock-on chime, Match Target Speed (`X`), Fine-Aim (`Shift`), and 3D lollipop scanner.
-* **Station Terminal (`SERVICES`, `OUTFITTING`, `MISSIONS`):** Refuel/repair/rearm, upgrade 5 ship systems across 4 levels, and accept a 4-Act Solar System campaign with tactical radio comms.
+## Key Features (`v0.3.0`)
+* **Backface-Culled 3D Wireframe Engine:** Gimbal-lock-free orthonormal orientation, near-plane edge clipping, Coriolis stations, transit gates, deterministic asteroid fields, and 4 distinct vessel classes (*Belt Raider*, *Syndicate Gunship*, *Cargo Hauler*, *Patrol Corvette*).
+* **Flexible Flight & Combat:** Full Keyboard/Numpad parity **plus optional Virtual-Joystick Mouse Steering (`F3`)**, gimbaled pulse lasers (`6.5°` assist cone), guided torpedoes, Match Target Speed (`X`), and Fine-Aim (`Shift`).
+* **Station Terminal (`SERVICES`, `OUTFITTING`, `MISSIONS`):** Refuel/repair/rearm, upgrade 5 ship systems across 4 levels, and complete a 4-Act Solar System campaign with tactical radio comms.
 * **Interactive 2D Sol System Map (`G` / `F2`):** View all 7 orbital sectors, transit fuel costs, current location, and active mission objectives.
+* **Procedural Audio & Engine Hum:** 100% NumPy-synthesized 16-bit stereo effects plus dynamic throttle-linked fusion torch engine hum.
 * **Persistent Pilot Profile:** Atomic JSON auto-save in `~/.local/share/sol_vector/save.json`.
-* **Live Resolution Cycling (`F11`):** `800×600`, `1024×768`, and `1280×960` with full Numeric Keypad parity.
 
 ## Quick Start
 
