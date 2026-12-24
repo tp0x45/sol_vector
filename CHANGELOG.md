@@ -2,6 +2,13 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
+## [v0.8.2] - 2026-12-24
+### Added
+- **Pilot Profile Creation Screen (`hud.py`, `main.py`, `assets.py`):** Starting a New Career (`[N]`) opens a registration screen to choose from 6 illustrated pilot portraits (male & female pilots: *Valkyrie*, *Vortex*, *Phoenix*, *Falcon*, *Spectre*, *Blade*) and type a custom **Callsign**—saved in `save.json` and displayed on the Title Screen and Station Terminal.
+- **Illustrated Cover Art & Intro Backdrops (`assets/title_1.jpg`, `assets/title_2.jpg`):** Full-bleed sci-fi artwork on the Title Screen (`[B]` to switch covers) and dimmed backdrops during Intro slides.
+- **PyInstaller Asset Bundling (`build.sh`):** Updated `build.sh` with `--add-data "assets:assets"` and `sys._MEIPASS` support in `assets.py`.
+- **Expanded Unit Tests:** Added tests for `assets.py` portrait/callsign sanitization and pilot profile save round-trips (`28` passing tests total).
+
 ## [v0.8.1] - 2026-12-24
 ### Added
 - **Pilot Rank Progression (`ranks.py`):** 6 career ranks (`CADET`, `ENSIGN`, `LIEUTENANT`, `COMMANDER`, `CAPTAIN`, `SOL VECTOR ACE`) calculated from kills, completed commodity trades, campaign operations, and side contracts—displayed on the Title Screen, cockpit HUD, and Station Terminal with live promotion comms.

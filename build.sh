@@ -12,5 +12,5 @@ source .venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt pyinstaller
 
-pyinstaller --noconfirm --onefile --windowed --name sol_vector main.py
+pyinstaller --noconfirm --onefile --windowed --add-data "assets:assets" --name sol_vector main.py
 echo "Build complete: $SCRIPT_DIR/dist/sol_vector"

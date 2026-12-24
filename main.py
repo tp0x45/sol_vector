@@ -32,6 +32,7 @@ from planets import BackgroundPlanet
 from save_system import save_game, load_game, delete_save
 from settings import load_settings, save_settings
 from ranks import compute_pilot_rank
+from assets import AssetManager, PILOT_ROSTER, sanitize_callsign
 from hud import (
     draw_starfield,
     draw_wireframe_entity,
@@ -45,6 +46,7 @@ from hud import (
     draw_title_screen,
     draw_intro_overlay,
     draw_transit_overlay,
+    draw_pilot_creator_overlay,
 )
 
 
@@ -63,7 +65,12 @@ class Game:
         self._update_fonts()
 
         self.star_dirs = build_starfield(380)
+        self.assets = AssetManager()
+        self.backdrop_idx = 0
         self.in_title = True
+        self.in_creator = False
+        self.creator_portrait_idx = 0
+        self.creator_name_buf = PILOT_ROSTER[0]['default_callsign']
         self.in_intro = False
         self.intro_seq = IntroSequence()
         self.anim_time = 0.0
@@ -113,13 +120,18 @@ class Game:
             self.font = pygame.font.SysFont("monospace", 18, bold=True)
             self.small_font = pygame.font.SysFont("monospace", 15, bold=True)
 
-    def start_career(self, new_game: bool = False, play_intro: bool = False):
+    def start_career(self, new_game: bool = False, play_intro: bool = False, pilot_name: str | None = None, portrait_id: str | None = None):
         if new_game:
             delete_save()
             self.saved_profile = None
             self.missions = MissionManager()
             self.load_sector("CERES", initial=True)
-            self.set_comms("CERES CONTROL: Dock at hub and check [MISSIONS] for first assignment.", 5.0)
+            if pilot_name:
+                self.player.pilot_name = sanitize_callsign(pilot_name)
+            if portrait_id:
+                self.player.portrait_id = portrait_id
+            save_game(self.player, self.sector_id, self.missions)
+            self.set_comms(f"CERES CONTROL: Welcome aboard, {self.player.pilot_name}. Check [MISSIONS] at hub.", 5.0)
         elif self.saved_profile and self.saved_profile.get("sector_id") in SECTORS:
             self.load_sector(self.saved_profile["sector_id"], initial=True)
             self.player.load_from_save(self.saved_profile)
@@ -551,16 +563,48 @@ class Game:
                             self.sfx.play("ui")
                         continue
 
+                    if self.in_creator:
+                        if event.key == pygame.K_ESCAPE:
+                            self.in_creator = False
+                            self.in_title = True
+                            self.sfx.play("ui")
+                        elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                            entry = PILOT_ROSTER[self.creator_portrait_idx]
+                            chosen_name = sanitize_callsign(self.creator_name_buf or entry["default_callsign"])
+                            self.in_creator = False
+                            self.start_career(new_game=True, play_intro=True, pilot_name=chosen_name, portrait_id=entry["id"])
+                        elif event.key == pygame.K_LEFT:
+                            self.creator_portrait_idx = (self.creator_portrait_idx - 1) % len(PILOT_ROSTER)
+                            self.creator_name_buf = PILOT_ROSTER[self.creator_portrait_idx]["default_callsign"]
+                            self.sfx.play("ui")
+                        elif event.key == pygame.K_RIGHT:
+                            self.creator_portrait_idx = (self.creator_portrait_idx + 1) % len(PILOT_ROSTER)
+                            self.creator_name_buf = PILOT_ROSTER[self.creator_portrait_idx]["default_callsign"]
+                            self.sfx.play("ui")
+                        elif event.key == pygame.K_BACKSPACE:
+                            self.creator_name_buf = self.creator_name_buf[:-1]
+                        elif event.unicode and (event.unicode.isalnum() or event.unicode in (" ", "-", "_")):
+                            if len(self.creator_name_buf) < 14:
+                                self.creator_name_buf += event.unicode.upper()
+                        continue
+
                     if self.in_title:
                         if event.key == pygame.K_ESCAPE:
                             pygame.quit()
                             sys.exit()
+                        elif event.key == pygame.K_b:
+                            self.backdrop_idx = (self.backdrop_idx + 1) % 2
+                            self.sfx.play("ui")
                         elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                             self.start_career(new_game=False, play_intro=False)
                         elif event.key == pygame.K_i:
                             self.start_career(new_game=False, play_intro=True)
                         elif event.key == pygame.K_n:
-                            self.start_career(new_game=True, play_intro=True)
+                            self.in_title = False
+                            self.in_creator = True
+                            self.creator_portrait_idx = 0
+                            self.creator_name_buf = PILOT_ROSTER[0]["default_callsign"]
+                            self.sfx.play("ui")
                         continue
 
                     if event.key == pygame.K_ESCAPE:
@@ -622,7 +666,7 @@ class Game:
                     self.transit_dest_id = None
                     self.load_sector(dest, initial=False)
                     save_game(self.player, self.sector_id, self.missions)
-            elif self.in_title or self.in_intro:
+            elif self.in_title or self.in_creator or self.in_intro:
                 self.planet.update(dt)
                 self.station.update(dt)
                 if self.in_intro:
@@ -939,6 +983,18 @@ class Game:
                 solid_mode=self.solid_mode,
                 audio_mode=self.sfx.mode,
                 saved_rank=self._get_saved_rank_name(),
+                saved_name=(self.saved_profile.get('pilot_name') if self.saved_profile else None),
+                assets=self.assets,
+                backdrop_idx=self.backdrop_idx,
+            )
+            pygame.display.flip()
+            return
+
+        if self.in_creator:
+            draw_pilot_creator_overlay(
+                self.screen, self.font, self.small_font,
+                self.creator_portrait_idx, self.creator_name_buf,
+                self.width, self.height, assets=self.assets, backdrop_idx=self.backdrop_idx,
             )
             pygame.display.flip()
             return
@@ -949,6 +1005,8 @@ class Game:
                 self.intro_seq, self.width, self.height,
                 anim_time=self.anim_time,
                 solid_mode=self.solid_mode,
+                assets=self.assets,
+                backdrop_idx=self.backdrop_idx,
             )
             pygame.display.flip()
             return
@@ -1001,6 +1059,7 @@ class Game:
                 dock_tab=self.dock_tab, dock_msg=self.dock_msg,
                 mission_mgr=self.missions, anim_time=self.anim_time,
                 rank_info=self.get_rank_info(),
+                assets=self.assets,
             )
         elif self.player.hull <= 0:
             over = self.font.render("HULL BREACH // SHIP DESTROYED", True, config.HUD_RED)

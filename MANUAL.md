@@ -86,7 +86,7 @@ By **2482 AD**, the Solar Confederation spans `5.20 AU`—from Earth's orbit to 
 
 | System | Primary Keys | Numeric Keypad / Mouse | Function |
 | :--- | :--- | :--- | :--- |
-| **Title Screen** | `Enter` / `I` / `N` | — | Continue / Watch Intro / New Career |
+| **Title Screen** | `Enter` / `I` / `N` / `B` | — | Continue / Intro / New Pilot / Switch Cover Art |
 | **Pause / Manual** | `F1` | — | Pause flight & display tactical keybind manual |
 | **Sol System Map** | `G` or `F2` | — | Toggle 2D orbital transit chart & mission objective |
 | **Mouse Flight** | `F3` / `F4` | Mouse + LMB/RMB/Wheel | Toggle mouse steering / Toggle Invert-Y |

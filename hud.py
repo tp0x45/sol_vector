@@ -18,6 +18,7 @@ from engine3d import (
 )
 from upgrades import UPGRADE_CATALOG, MAX_UPGRADE_LEVEL, get_next_upgrade_cost
 from trade import COMMODITIES, get_sector_prices, total_cargo_tons
+from assets import PILOT_ROSTER
 
 SECTOR_MAP_POS = {
     "LUNA": (0.14, 0.50),
@@ -232,15 +233,23 @@ def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_lengt
             pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
-def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', saved_rank=None):
+def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', saved_rank=None, saved_name=None, assets=None, backdrop_idx=0):
     cx, cy = width // 2, height // 2
+    if assets is not None:
+        bg = assets.get_title_backdrop(backdrop_idx, (width, height))
+        if bg is not None:
+            surface.blit(bg, (0, 0))
+            dim = pygame.Surface((width, height), pygame.SRCALPHA)
+            dim.fill((4, 10, 16, 130))
+            surface.blit(dim, (0, 0))
+
     box_w = min(700, width - 48)
-    box_h = 410
+    box_h = 420
     bx, by = cx - box_w // 2, cy - box_h // 2
     rect = pygame.Rect(bx, by, box_w, box_h)
 
     panel = pygame.Surface((box_w, box_h), pygame.SRCALPHA)
-    panel.fill((4, 12, 18, 212))
+    panel.fill((4, 12, 18, 224))
     # Subtle retro scanlines inside title card
     for sy in range(0, box_h, 4):
         pygame.draw.line(panel, (12, 30, 38, 60), (0, sy), (box_w, sy), 1)
@@ -257,9 +266,9 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
     t_surf = title_font.render("SOL VECTOR", True, config.HUD_PRIMARY)
     surface.blit(t_surf, (cx - t_surf.get_width() // 2, by + 56))
 
-    rank_tag = f"  //  RANK: {saved_rank}" if saved_rank else ""
+    pilot_tag = f"  //  {saved_name} ({saved_rank})" if (saved_name and saved_rank) else (f"  //  RANK: {saved_rank}" if saved_rank else "")
     sub = small_font.render(
-        f"SOLAR CONFEDERATION  //  {config.ERA_YEAR}  //  v{config.VERSION}{rank_tag}",
+        f"SOLAR CONFEDERATION  //  {config.ERA_YEAR}  //  v{config.VERSION}{pilot_tag}",
         True, config.HUD_CYAN,
     )
     surface.blit(sub, (cx - sub.get_width() // 2, by + 104))
@@ -275,7 +284,7 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
         ("[N] NEW CAREER (PLAYS INTRO)", config.HUD_AMBER if has_save else config.HUD_PRIMARY, small_font),
         (f"[F4] MOUSE Y: {inv_lbl}  |  [F6] AUDIO: {audio_mode}", config.HUD_PRIMARY, small_font),
         (f"[F5] RENDER: {'SOLID 3D' if solid_mode else 'WIREFRAME'}  |  [F11] {width}x{height}", config.HUD_PRIMARY, small_font),
-        ("[ESC] QUIT SIMULATION", config.HUD_DIM, small_font),
+        ("[B] SWITCH COVER ART  |  [ESC] QUIT", config.HUD_DIM, small_font),
     ]
     y = by + 152
     for txt, col, fnt in rows:
@@ -294,13 +303,16 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
     surface.blit(foot, (cx - foot.get_width() // 2, by + box_h - 26))
 
 
-def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim_time=0.0, solid_mode=False):
+def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim_time=0.0, solid_mode=False, assets=None, backdrop_idx=0):
     slide = intro_seq.current_slide
     cx, cy = width // 2, height // 2
 
-    # Dim the 3D background so solid-shaded stations never clash with briefing text
+    if assets is not None:
+        bg = assets.get_title_backdrop((backdrop_idx + intro_seq.index) % 2, (width, height))
+        if bg is not None:
+            surface.blit(bg, (0, 0))
     backdrop = pygame.Surface((width, height), pygame.SRCALPHA)
-    backdrop.fill((3, 8, 13, 200))
+    backdrop.fill((3, 8, 13, 210))
     surface.blit(backdrop, (0, 0))
 
     box_w = min(760, width - 40)
@@ -729,7 +741,7 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
 
 def draw_docked_overlay(
     surface, font, small_font, player, sector_id, sector_info, width, height,
-    dock_tab="services", dock_msg="", mission_mgr=None, anim_time=0.0, rank_info=None,
+    dock_tab="services", dock_msg="", mission_mgr=None, anim_time=0.0, rank_info=None, assets=None,
 ):
     # Subtle dark hangar backdrop tint over the live rotating station
     backdrop = pygame.Surface((width, height), pygame.SRCALPHA)
@@ -754,7 +766,8 @@ def draw_docked_overlay(
     title = font.render(f"{sector_info['station'].upper()}  //  DOCKING BAY TERMINAL", True, config.HUD_CYAN)
     surface.blit(title, (bx + 20, by + 10))
     r_name = rank_info["rank"] if rank_info else "CADET"
-    era_surf = small_font.render(f"RANK: {r_name}  |  {config.ERA_YEAR}", True, config.HUD_AMBER)
+    p_name = getattr(player, "pilot_name", "VALKYRIE")
+    era_surf = small_font.render(f"{p_name}  //  {r_name}", True, config.HUD_AMBER)
     surface.blit(era_surf, (bx + box_w - era_surf.get_width() - 18, by + 12))
 
     # Tab strip with highlighted active tab
@@ -788,8 +801,13 @@ def draw_docked_overlay(
     y = by + 138
     if dock_tab == "services":
         # Left: service rows | Right: live rotating ship hologram
-        holo_rect = pygame.Rect(bx + box_w - 196, by + 138, 174, 174)
-        draw_mesh_preview(surface, "corvette", holo_rect, anim_time * 0.7, config.HUD_CYAN)
+        holo_rect = pygame.Rect(bx + box_w - 196, by + 138, 174, 158)
+        portrait_surf = assets.get_portrait(getattr(player, "portrait_id", "p01_valkyrie"), (holo_rect.width, holo_rect.height)) if assets else None
+        if portrait_surf is not None:
+            surface.blit(portrait_surf, holo_rect.topleft)
+            pygame.draw.rect(surface, config.HUD_CYAN, holo_rect, 1)
+        else:
+            draw_mesh_preview(surface, "corvette", holo_rect, anim_time * 0.7, config.HUD_CYAN)
         if rank_info and rank_info.get("next_rank"):
             h_txt = f"NEXT: {rank_info['next_rank']} ({rank_info['score']}/{rank_info['next_threshold']})"
         else:
@@ -939,3 +957,73 @@ def draw_transit_overlay(surface, font, small_font, dest_name: str, progress: fl
     sub = small_font.render(f"DESTINATION: {dest_name.upper()}   //   {int(p * 100):02d}%", True, config.HUD_AMBER)
     surface.blit(title, (cx - title.get_width() // 2, cy - 24))
     surface.blit(sub, (cx - sub.get_width() // 2, cy + 8))
+
+
+def draw_pilot_creator_overlay(surface, font, small_font, selected_idx: int, name_buf: str, width: int, height: int, assets=None, backdrop_idx=0):
+    cx, cy = width // 2, height // 2
+    if assets is not None:
+        bg = assets.get_title_backdrop(backdrop_idx, (width, height))
+        if bg is not None:
+            surface.blit(bg, (0, 0))
+    dim = pygame.Surface((width, height), pygame.SRCALPHA)
+    dim.fill((3, 9, 15, 205))
+    surface.blit(dim, (0, 0))
+
+    box_w = min(760, width - 36)
+    box_h = min(530, height - 32)
+    bx, by = cx - box_w // 2, cy - box_h // 2
+    rect = pygame.Rect(bx, by, box_w, box_h)
+
+    panel = pygame.Surface((box_w, box_h), pygame.SRCALPHA)
+    panel.fill((6, 15, 22, 244))
+    surface.blit(panel, (bx, by))
+    pygame.draw.rect(surface, config.HUD_DIM, rect, 1)
+    _draw_corner_brackets(surface, rect, config.HUD_CYAN, length=20, thickness=2)
+
+    title = font.render("NEW CAREER // PILOT PROFILE REGISTRATION", True, config.HUD_WHITE)
+    sub = small_font.render("CHOOSE YOUR PILOT PORTRAIT [LEFT/RIGHT or 1-6] & TYPE YOUR CALLSIGN", True, config.HUD_CYAN)
+    surface.blit(title, (bx + 24, by + 16))
+    surface.blit(sub, (bx + 24, by + 42))
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 66), (bx + box_w - 20, by + 66), 1)
+
+    # 2x3 grid of portraits
+    card_w = min(180, (box_w - 96) // 3)
+    card_h = int(card_w * 0.90)
+    gap_x = (box_w - 48 - card_w * 3) // 2
+    start_x = bx + 24
+    start_y = by + 78
+
+    for idx, entry in enumerate(PILOT_ROSTER):
+        row = idx // 3
+        col = idx % 3
+        px = start_x + col * (card_w + gap_x)
+        py = start_y + row * (card_h + 18)
+        c_rect = pygame.Rect(px, py, card_w, card_h)
+
+        p_surf = assets.get_portrait(entry["id"], (card_w, card_h)) if assets else None
+        if p_surf is not None:
+            surface.blit(p_surf, c_rect.topleft)
+        else:
+            pygame.draw.rect(surface, (10, 24, 32), c_rect)
+            lbl = small_font.render(f"[{idx+1}] {entry['default_callsign']}", True, config.HUD_PRIMARY)
+            surface.blit(lbl, (c_rect.centerx - lbl.get_width() // 2, c_rect.centery - 8))
+
+        if idx == selected_idx:
+            pygame.draw.rect(surface, config.HUD_AMBER, c_rect.inflate(6, 6), 3)
+        else:
+            pygame.draw.rect(surface, config.HUD_DIM, c_rect, 1)
+
+    # Callsign input box
+    inp_y = by + box_h - 88
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, inp_y - 10), (bx + box_w - 20, inp_y - 10), 1)
+    lbl = font.render("CALLSIGN:", True, config.HUD_AMBER)
+    surface.blit(lbl, (bx + 26, inp_y + 4))
+
+    field_rect = pygame.Rect(bx + 150, inp_y, 260, 30)
+    pygame.draw.rect(surface, (10, 26, 36), field_rect)
+    pygame.draw.rect(surface, config.HUD_CYAN, field_rect, 2)
+    val_surf = font.render(f"{name_buf}_", True, config.HUD_WHITE)
+    surface.blit(val_surf, (field_rect.left + 10, field_rect.top + 4))
+
+    hint = small_font.render("[ENTER] CONFIRM & LAUNCH   |   [ESC] BACK", True, config.HUD_PRIMARY)
+    surface.blit(hint, (bx + 26, by + box_h - 36))

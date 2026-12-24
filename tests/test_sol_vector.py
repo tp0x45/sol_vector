@@ -36,6 +36,7 @@ from trade import buy_commodity, sell_commodity, get_sector_prices, total_cargo_
 from save_system import save_game, load_game, delete_save
 from settings import load_settings, save_settings, default_settings
 from ranks import compute_pilot_rank, compute_pilot_score
+from assets import PILOT_ROSTER, sanitize_portrait_id, sanitize_callsign
 import config
 
 
@@ -443,3 +444,25 @@ def test_trades_completed_tracked_and_saved():
         p2 = PlayerShip()
         p2.load_from_save(loaded)
         assert p2.trades_completed == 1
+
+
+def test_pilot_roster_and_sanitization():
+    assert len(PILOT_ROSTER) == 6
+    assert sanitize_portrait_id("p03_phoenix") == "p03_phoenix"
+    assert sanitize_portrait_id("invalid_id") == "p01_valkyrie"
+    assert sanitize_callsign("  nova-7!  ") == "NOVA-7"
+    assert sanitize_callsign("   ") == "VALKYRIE"
+
+
+def test_pilot_profile_name_and_portrait_saved():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        save_path = Path(tmpdir) / "save.json"
+        p1 = PlayerShip()
+        p1.pilot_name = "PHOENIX-9"
+        p1.portrait_id = "p03_phoenix"
+        assert save_game(p1, "CERES", path=save_path) is True
+        loaded = load_game(path=save_path)
+        p2 = PlayerShip()
+        p2.load_from_save(loaded)
+        assert p2.pilot_name == "PHOENIX-9"
+        assert p2.portrait_id == "p03_phoenix"

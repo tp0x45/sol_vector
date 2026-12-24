@@ -15,6 +15,7 @@ from engine3d import (
 )
 import config
 from trade import default_cargo, sanitize_cargo
+from assets import sanitize_portrait_id, sanitize_callsign
 from upgrades import (
     default_upgrades,
     sanitize_upgrades,
@@ -62,6 +63,8 @@ class PlayerShip:
         self.flares = config.PLAYER_MAX_FLARES
         self.max_flares = config.PLAYER_MAX_FLARES
         self.flare_regen_timer = 0.0
+        self.pilot_name = "VALKYRIE"
+        self.portrait_id = "p01_valkyrie"
         self.credits = 1250
         self.kills = 0
         self.trades_completed = 0
@@ -116,6 +119,8 @@ class PlayerShip:
         self.upgrades = sanitize_upgrades(data.get("upgrades"))
         self.apply_upgrades()
         self.credits = max(0, int(data.get("credits", 1250)))
+        self.pilot_name = sanitize_callsign(data.get("pilot_name"))
+        self.portrait_id = sanitize_portrait_id(data.get("portrait_id"))
         self.kills = max(0, int(data.get("kills", 0)))
         self.trades_completed = max(0, int(data.get("trades_completed", 0)))
         self.hull = float(np.clip(data.get("hull", self.max_hull), 1.0, self.max_hull))

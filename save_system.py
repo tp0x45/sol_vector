@@ -5,6 +5,7 @@ from pathlib import Path
 import config
 from upgrades import sanitize_upgrades
 from trade import sanitize_cargo
+from assets import sanitize_portrait_id, sanitize_callsign
 
 
 def get_default_save_path() -> Path:
@@ -18,6 +19,8 @@ def save_game(player, sector_id: str, missions=None, path: Path | str | None = N
     payload = {
         "version": config.VERSION,
         "sector_id": sector_id,
+        "pilot_name": sanitize_callsign(getattr(player, "pilot_name", "VALKYRIE")),
+        "portrait_id": sanitize_portrait_id(getattr(player, "portrait_id", "p01_valkyrie")),
         "credits": int(player.credits),
         "kills": int(player.kills),
         "trades_completed": int(getattr(player, "trades_completed", 0)),
@@ -51,6 +54,8 @@ def load_game(path: Path | str | None = None) -> dict | None:
             return None
         data["upgrades"] = sanitize_upgrades(data.get("upgrades"))
         data["cargo"] = sanitize_cargo(data.get("cargo"))
+        data["pilot_name"] = sanitize_callsign(data.get("pilot_name"))
+        data["portrait_id"] = sanitize_portrait_id(data.get("portrait_id"))
         return data
     except (OSError, json.JSONDecodeError, ValueError):
         return None
