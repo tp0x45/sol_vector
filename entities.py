@@ -64,6 +64,7 @@ class PlayerShip:
         self.flare_regen_timer = 0.0
         self.credits = 1250
         self.kills = 0
+        self.trades_completed = 0
         self.cargo = default_cargo()
         self.cargo_capacity = config.PLAYER_CARGO_CAPACITY
 
@@ -116,6 +117,7 @@ class PlayerShip:
         self.apply_upgrades()
         self.credits = max(0, int(data.get("credits", 1250)))
         self.kills = max(0, int(data.get("kills", 0)))
+        self.trades_completed = max(0, int(data.get("trades_completed", 0)))
         self.hull = float(np.clip(data.get("hull", self.max_hull), 1.0, self.max_hull))
         self.shield = float(np.clip(data.get("shield", self.max_shield), 0.0, self.max_shield))
         self.fuel = float(np.clip(data.get("fuel", self.max_fuel), 0.0, self.max_fuel))

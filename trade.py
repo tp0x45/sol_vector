@@ -73,5 +73,6 @@ def sell_commodity(player, sector_id: str, key: str) -> tuple[bool, str]:
     price = prices[key]
     player.cargo[key] -= 1
     player.credits += price
+    player.trades_completed = getattr(player, "trades_completed", 0) + 1
     name = next(c["name"] for c in COMMODITIES if c["key"] == key)
     return True, f"SOLD 1t {name} FOR +{price} CR"

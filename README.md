@@ -8,13 +8,14 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 * ***Wing Commander* (1990):** Tactical HUD clarity, campaign briefings, and ship progression.
 * ***Star Wars*, *The Expanse*, and *Foundation*:** Interplanetary orbital logistics, hard-sci-fi frontier politics, and high-stakes starfighter dogfights.
 
-## Key Features (`v0.8.0`)
+## Key Features (`v0.8.1`)
 * **Stylized Startup Screen & Animated Intro Mode (`[I]`):** Live 3D orbital title screen with rotating corvette hologram plus a 4-slide animated briefing explaining the 2482 AD setting, combat, docking, and interplanetary **Transit Jumps**.
 * **Upgraded Station Terminal:** Retro hangar bezel with live rotating 3D hull hologram and 4 tabs (`SERVICES`, `OUTFITTING`, `MARKET`, `MISSIONS`).
 * **Dual 3D Render Mode (`F5`) & Sector Planets:** Switch live between **Classic Wireframe** and **Solid Flat-Shaded 3D** with solar directional lighting, plus rotating background planets & moons (Luna, Mars, Ceres, Vesta, Eros, Jupiter) in every sector.
 * **Classic Retro Feel & Accessible Controls:** Preserves the *Elite*-inspired 3D lollipop radar and full Keyboard/Numpad parity alongside optional Cursor-Follow Mouse Flight (`F3` / `F4`).
 * **4-Act Campaign, Boss Flagship & Dynamic Contracts:** 5 story operations culminating with the `CS-TYPHON` Command Frigate at Europa, plus repeatable Convoy Escort & Gunship Bounty contracts and Countermeasure Flares (`V`).
 * **Cockpit Space Audio (`F6`) & Transit-Tunnel Jump Animation:** 3-step audio mode (`ALL / SFX ONLY / MUTE`) with hull-conducted synth vibrations and an octagonal vector transit-tunnel sequence when jumping between sectors (`J`).
+* **Pilot Ranks & Persistent Settings (`settings.json`):** Progress through 6 career ranks (*Cadet → Sol Vector Ace*) tracked across combat, trading, and missions, while resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), and audio mode (`F6`) save automatically.
 * **Interactive 2D Sol Map (`G` / `F2`) & Auto-Save:** 7 real-world Solar System sectors with atomic JSON persistence (`~/.local/share/sol_vector/save.json`).
 
 ## Quick Start

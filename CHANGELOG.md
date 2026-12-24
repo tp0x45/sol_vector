@@ -2,6 +2,15 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
+## [v0.8.1] - 2026-12-24
+### Added
+- **Pilot Rank Progression (`ranks.py`):** 6 career ranks (`CADET`, `ENSIGN`, `LIEUTENANT`, `COMMANDER`, `CAPTAIN`, `SOL VECTOR ACE`) calculated from kills, completed commodity trades, campaign operations, and side contracts—displayed on the Title Screen, cockpit HUD, and Station Terminal with live promotion comms.
+- **Persistent Settings (`settings.py`):** Atomic JSON persistence (`~/.local/share/sol_vector/settings.json`) for resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), and cockpit audio mode (`F6`).
+- **Expanded Unit Tests:** Added tests for `ranks.py`, `settings.py`, and `trades_completed` save persistence (`26` passing tests total).
+
+### Fixed
+- Fixed `draw_intro_overlay()` unexpected keyword argument (`audio_mode`) when opening the Intro Briefing in `v0.8.0`.
+
 ## [v0.8.0] - 2026-12-24
 ### Added
 - **Cockpit-Simulated Space Audio & 3-Step Audio Toggle (`F6`):** Refined muffled hull-conducted explosion/impact synthesis in `sound.py` and added live `F6` cycling between `ALL`, `SFX ONLY` (mutes engine hum), and `MUTE`.

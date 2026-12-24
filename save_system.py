@@ -20,6 +20,7 @@ def save_game(player, sector_id: str, missions=None, path: Path | str | None = N
         "sector_id": sector_id,
         "credits": int(player.credits),
         "kills": int(player.kills),
+        "trades_completed": int(getattr(player, "trades_completed", 0)),
         "hull": float(player.hull),
         "shield": float(player.shield),
         "fuel": float(player.fuel),

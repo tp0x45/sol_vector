@@ -30,6 +30,8 @@ from missions import MissionManager
 from intro import IntroSequence
 from planets import BackgroundPlanet
 from save_system import save_game, load_game, delete_save
+from settings import load_settings, save_settings
+from ranks import compute_pilot_rank
 from hud import (
     draw_starfield,
     draw_wireframe_entity,
@@ -49,8 +51,10 @@ from hud import (
 class Game:
     def __init__(self):
         pygame.init()
+        self.user_settings = load_settings()
         self.sfx = SoundBank()
-        self.res_idx = config.DEFAULT_RES_INDEX
+        self.sfx.set_mode(self.user_settings["audio_mode"])
+        self.res_idx = self.user_settings["res_idx"]
         self.width, self.height = config.RESOLUTIONS[self.res_idx]
         self.screen = pygame.display.set_mode((self.width, self.height))
         pygame.display.set_caption(f"SOL VECTOR // v{config.VERSION}")
@@ -66,8 +70,9 @@ class Game:
         self.paused = False
         self.show_map = False
         self.mouse_flight = False
-        self.mouse_invert_y = False
-        self.solid_mode = False
+        self.mouse_invert_y = self.user_settings["mouse_invert_y"]
+        self.solid_mode = self.user_settings["solid_mode"]
+        self._last_rank = "CADET"
         self.transit_timer = 0.0
         self.transit_dest_id = None
         self.transit_dest_name = ''
@@ -123,6 +128,7 @@ class Game:
         else:
             self.load_sector("CERES", initial=True)
             self.set_comms("CERES CONTROL: Dock at hub and check [MISSIONS] for first assignment.", 5.0)
+        self._last_rank = self.get_rank_info()['rank']
         self.in_title = False
         if play_intro:
             self.intro_seq.reset()
@@ -131,11 +137,49 @@ class Game:
             self.in_intro = False
         self.sfx.play("dock")
 
+    def _persist_settings(self):
+        save_settings({
+            "res_idx": self.res_idx,
+            "solid_mode": self.solid_mode,
+            "mouse_invert_y": self.mouse_invert_y,
+            "audio_mode": self.sfx.mode,
+        })
+
+    def get_rank_info(self) -> dict:
+        return compute_pilot_rank(
+            kills=self.player.kills,
+            trades_completed=getattr(self.player, "trades_completed", 0),
+            campaign_completed=len(self.missions.completed_ids),
+            side_completed=self.missions.side_completed_count,
+        )
+
+    def _get_saved_rank_name(self) -> str | None:
+        if not self.saved_profile:
+            return None
+        m_data = self.saved_profile.get("missions") or {}
+        comp_ids = m_data.get("completed_ids") or []
+        side_cnt = m_data.get("side_completed_count", 0)
+        info = compute_pilot_rank(
+            kills=self.saved_profile.get("kills", 0),
+            trades_completed=self.saved_profile.get("trades_completed", 0),
+            campaign_completed=len(comp_ids) if isinstance(comp_ids, list) else 0,
+            side_completed=side_cnt if isinstance(side_cnt, int) else 0,
+        )
+        return info["rank"]
+
+    def _check_rank_promotion(self):
+        cur = self.get_rank_info()["rank"]
+        if cur != self._last_rank:
+            self._last_rank = cur
+            self.set_comms(f"DIRECTORATE COMMENDATION: PROMOTED TO {cur}!", duration=5.5)
+            self.sfx.play("lock")
+
     def cycle_resolution(self):
         self.res_idx = (self.res_idx + 1) % len(config.RESOLUTIONS)
         self.width, self.height = config.RESOLUTIONS[self.res_idx]
         self.screen = pygame.display.set_mode((self.width, self.height))
         self._update_fonts()
+        self._persist_settings()
         self.sfx.play("ui")
 
     def spawn_explosion(self, pos: np.ndarray, color=config.HUD_AMBER, count=18):
@@ -420,12 +464,15 @@ class Game:
                 ok, msg = sell_commodity(p, self.sector_id, COMMODITIES[sell_keys[key]]["key"])
                 self.dock_msg = msg
                 if ok:
+                    self._check_rank_promotion()
                     save_game(p, self.sector_id, self.missions)
                 self.sfx.play("ui")
         else:
             if key in (pygame.K_1, pygame.K_KP1):
                 if self.missions.get_active_mission():
                     ok, msg = self.missions.claim_reward(p)
+                    if ok:
+                        self._check_rank_promotion()
                 else:
                     ok, msg = self.missions.accept_next_mission()
                     if ok:
@@ -472,16 +519,19 @@ class Game:
                         continue
                     if event.key == pygame.K_F5:
                         self.solid_mode = not self.solid_mode
+                        self._persist_settings()
                         self.set_status('RENDER MODE: SOLID FLAT-SHADED 3D' if self.solid_mode else 'RENDER MODE: CLASSIC WIREFRAME', 2.0)
                         self.sfx.play('ui')
                         continue
                     if event.key == pygame.K_F6:
                         mode = self.sfx.cycle_mode()
+                        self._persist_settings()
                         self.set_status(f'AUDIO MODE: {mode}', 1.8)
                         self.sfx.play('ui')
                         continue
                     if event.key == pygame.K_F4:
                         self.mouse_invert_y = not self.mouse_invert_y
+                        self._persist_settings()
                         mode = "INVERTED (FLIGHT SIM)" if self.mouse_invert_y else "CURSOR-FOLLOW (INTUITIVE)"
                         self.set_status(f"MOUSE Y-AXIS: {mode}", 2.2)
                         self.sfx.play("ui")
@@ -816,6 +866,7 @@ class Game:
                                 if proj.owner == "player":
                                     self.player.credits += ent.bounty
                                     self.player.kills += 1
+                                    self._check_rank_promotion()
                                     self.set_status(f"DESTROYED {ent.name.upper()} (+{ent.bounty} CR)", duration=2.4)
                                     completed, comms = self.missions.record_kill(self.sector_id)
                                     if completed and comms:
@@ -887,6 +938,7 @@ class Game:
                 anim_time=self.anim_time,
                 solid_mode=self.solid_mode,
                 audio_mode=self.sfx.mode,
+                saved_rank=self._get_saved_rank_name(),
             )
             pygame.display.flip()
             return
@@ -897,7 +949,6 @@ class Game:
                 self.intro_seq, self.width, self.height,
                 anim_time=self.anim_time,
                 solid_mode=self.solid_mode,
-                audio_mode=self.sfx.mode,
             )
             pygame.display.flip()
             return
@@ -931,6 +982,7 @@ class Game:
             hit_flash_timer=self.hit_flash_timer,
             missile_warning_dist=self._get_missile_warning_dist(),
             solid_mode=self.solid_mode,
+            pilot_rank=self.get_rank_info()['rank'],
         )
 
         if self.paused:
@@ -948,6 +1000,7 @@ class Game:
                 self.player, self.sector_id, self.sector_info, self.width, self.height,
                 dock_tab=self.dock_tab, dock_msg=self.dock_msg,
                 mission_mgr=self.missions, anim_time=self.anim_time,
+                rank_info=self.get_rank_info(),
             )
         elif self.player.hull <= 0:
             over = self.font.render("HULL BREACH // SHIP DESTROYED", True, config.HUD_RED)

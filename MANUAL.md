@@ -76,6 +76,12 @@ By **2482 AD**, the Solar Confederation spans `5.20 AU`—from Earth's orbit to 
 
 ---
 
+### Pilot Ranks & Persistent Settings
+* **Career Ranks:** Earn Career Score from combat kills (`+10`), commodity sales (`+5`), local contracts (`+25`), and campaign operations (`+50`) to advance from **Cadet** through **Ensign**, **Lieutenant**, **Commander**, **Captain**, and **Sol Vector Ace**.
+* **Auto-Saved Preferences:** Resolution (`F11`), 3D Render Mode (`F5`), Mouse Y-Axis (`F4`), and Audio Mode (`F6`) are saved automatically in `~/.local/share/sol_vector/settings.json`.
+
+---
+
 ## PART VI: COMPLETE COMMAND REFERENCE
 
 | System | Primary Keys | Numeric Keypad / Mouse | Function |

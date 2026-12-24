@@ -232,7 +232,7 @@ def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_lengt
             pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
-def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL'):
+def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', saved_rank=None):
     cx, cy = width // 2, height // 2
     box_w = min(700, width - 48)
     box_h = 410
@@ -257,8 +257,9 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
     t_surf = title_font.render("SOL VECTOR", True, config.HUD_PRIMARY)
     surface.blit(t_surf, (cx - t_surf.get_width() // 2, by + 56))
 
+    rank_tag = f"  //  RANK: {saved_rank}" if saved_rank else ""
     sub = small_font.render(
-        f"SOLAR CONFEDERATION  //  {config.ERA_YEAR}  //  v{config.VERSION}",
+        f"SOLAR CONFEDERATION  //  {config.ERA_YEAR}  //  v{config.VERSION}{rank_tag}",
         True, config.HUD_CYAN,
     )
     surface.blit(sub, (cx - sub.get_width() // 2, by + 104))
@@ -435,7 +436,7 @@ def draw_hud(
     width, height, focal_length, msg_banner="", hit_marker_timer=0.0,
     comms_msg="", active_mission=None, mission_progress=0, mission_failed=False,
     mouse_flight=False, mouse_invert_y=False, hit_flash_timer=0.0,
-    missile_warning_dist=None, solid_mode=False,
+    missile_warning_dist=None, solid_mode=False, pilot_rank='CADET',
 ):
     cx, cy = width // 2, height // 2
 
@@ -527,7 +528,7 @@ def draw_hud(
     mf_tag = ("  [MOUSE:INV-Y]" if mouse_invert_y else "  [MOUSE]") if mouse_flight else ""
     cargo_used = total_cargo_tons(player.cargo)
     left_lines = [
-        f"SECTOR: {sector_info['name']}",
+        f"SECTOR: {sector_info['name']}  [{pilot_rank}]",
         f"VEL : {speed:04d} m/s{ab_tag}",
         f"THR : {int(player.throttle * 100):03d}%{mf_tag}",
         f"TORP: {player.torpedoes}/{player.max_torpedoes}  FLR: {player.flares}  HOLD: {cargo_used}/{player.cargo_capacity}t  CR: {player.credits}",
@@ -728,7 +729,7 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
 
 def draw_docked_overlay(
     surface, font, small_font, player, sector_id, sector_info, width, height,
-    dock_tab="services", dock_msg="", mission_mgr=None, anim_time=0.0,
+    dock_tab="services", dock_msg="", mission_mgr=None, anim_time=0.0, rank_info=None,
 ):
     # Subtle dark hangar backdrop tint over the live rotating station
     backdrop = pygame.Surface((width, height), pygame.SRCALPHA)
@@ -752,7 +753,8 @@ def draw_docked_overlay(
     pygame.draw.rect(surface, (10, 26, 36), (bx + 2, by + 2, box_w - 4, 34))
     title = font.render(f"{sector_info['station'].upper()}  //  DOCKING BAY TERMINAL", True, config.HUD_CYAN)
     surface.blit(title, (bx + 20, by + 10))
-    era_surf = small_font.render(config.ERA_YEAR, True, config.HUD_DIM)
+    r_name = rank_info["rank"] if rank_info else "CADET"
+    era_surf = small_font.render(f"RANK: {r_name}  |  {config.ERA_YEAR}", True, config.HUD_AMBER)
     surface.blit(era_surf, (bx + box_w - era_surf.get_width() - 18, by + 12))
 
     # Tab strip with highlighted active tab
@@ -788,7 +790,11 @@ def draw_docked_overlay(
         # Left: service rows | Right: live rotating ship hologram
         holo_rect = pygame.Rect(bx + box_w - 196, by + 138, 174, 174)
         draw_mesh_preview(surface, "corvette", holo_rect, anim_time * 0.7, config.HUD_CYAN)
-        h_lbl = small_font.render("HULL TELEMETRY", True, config.HUD_DIM)
+        if rank_info and rank_info.get("next_rank"):
+            h_txt = f"NEXT: {rank_info['next_rank']} ({rank_info['score']}/{rank_info['next_threshold']})"
+        else:
+            h_txt = f"SCORE: {rank_info['score']} (MAX RANK)" if rank_info else "HULL TELEMETRY"
+        h_lbl = small_font.render(h_txt, True, config.HUD_DIM)
         surface.blit(h_lbl, (holo_rect.centerx - h_lbl.get_width() // 2, holo_rect.bottom + 6))
 
         rows = [

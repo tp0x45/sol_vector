@@ -34,6 +34,8 @@ from intro import IntroSequence, INTRO_SLIDES
 from planets import BackgroundPlanet, SECTOR_CELESTIALS
 from trade import buy_commodity, sell_commodity, get_sector_prices, total_cargo_tons
 from save_system import save_game, load_game, delete_save
+from settings import load_settings, save_settings, default_settings
+from ranks import compute_pilot_rank, compute_pilot_score
 import config
 
 
@@ -385,3 +387,59 @@ def test_audio_modes_constant_and_transit_config():
     sound_path = Path(__file__).resolve().parent.parent / "sound.py"
     text = sound_path.read_text(encoding="utf-8")
     assert 'AUDIO_MODES = ("ALL", "SFX ONLY", "MUTE")' in text
+
+
+def test_pilot_rank_progression_and_ace():
+    r0 = compute_pilot_rank(0, 0, 0, 0)
+    assert r0["rank"] == "CADET"
+    assert r0["next_rank"] == "ENSIGN"
+
+    r_mid = compute_pilot_rank(kills=12, trades_completed=4, campaign_completed=2, side_completed=0)
+    assert r_mid["score"] == 240
+    assert r_mid["rank"] == "COMMANDER"
+    assert r_mid["next_rank"] == "CAPTAIN"
+
+    # Completing all 5 campaign acts with >=150 score awards SOL VECTOR ACE
+    r_ace = compute_pilot_rank(kills=5, trades_completed=0, campaign_completed=5, side_completed=0)
+    assert r_ace["rank"] == "SOL VECTOR ACE"
+    assert r_ace["next_rank"] is None
+
+
+def test_settings_persistence_and_sanitization():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        sp = Path(tmpdir) / "settings.json"
+        # Missing file returns defaults
+        d = load_settings(path=sp)
+        assert d == default_settings()
+
+        saved_ok = save_settings(
+            {"res_idx": 2, "solid_mode": True, "mouse_invert_y": True, "audio_mode": "SFX ONLY"},
+            path=sp,
+        )
+        assert saved_ok is True
+        loaded = load_settings(path=sp)
+        assert loaded["res_idx"] == 2
+        assert loaded["solid_mode"] is True
+        assert loaded["mouse_invert_y"] is True
+        assert loaded["audio_mode"] == "SFX ONLY"
+
+        # Invalid values fall back safely to defaults
+        save_settings({"res_idx": 999, "solid_mode": "yes", "audio_mode": "LOUD"}, path=sp)
+        sanitized = load_settings(path=sp)
+        assert sanitized["res_idx"] == config.DEFAULT_RES_INDEX
+        assert sanitized["solid_mode"] is False
+        assert sanitized["audio_mode"] == "ALL"
+
+
+def test_trades_completed_tracked_and_saved():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        save_path = Path(tmpdir) / "save.json"
+        p1 = PlayerShip()
+        buy_commodity(p1, "EUROPA", "water_ice")
+        sell_commodity(p1, "LUNA", "water_ice")
+        assert p1.trades_completed == 1
+        save_game(p1, "LUNA", path=save_path)
+        loaded = load_game(path=save_path)
+        p2 = PlayerShip()
+        p2.load_from_save(loaded)
+        assert p2.trades_completed == 1

@@ -26,6 +26,13 @@ class SoundBank:
     def mode(self) -> str:
         return AUDIO_MODES[self.mode_idx]
 
+    def set_mode(self, mode_name: str) -> str:
+        if mode_name in AUDIO_MODES:
+            self.mode_idx = AUDIO_MODES.index(mode_name)
+            if self.mode != "ALL" and self._engine_channel is not None:
+                self._engine_channel.set_volume(0.0)
+        return self.mode
+
     def cycle_mode(self) -> str:
         self.mode_idx = (self.mode_idx + 1) % len(AUDIO_MODES)
         if self.mode != "ALL" and self._engine_channel is not None:
