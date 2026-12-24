@@ -13,9 +13,11 @@ from entities import (
     JumpBuoy,
     EnemyRaider,
     EnemyGunship,
+    SyndicateFrigate,
     CargoHauler,
     EscortFreighter,
     PatrolCorvette,
+    CountermeasureFlare,
     Asteroid,
     Projectile,
     Spark,
@@ -25,17 +27,20 @@ from solar_map import SECTORS
 from upgrades import UPGRADE_CATALOG
 from trade import COMMODITIES, buy_commodity, sell_commodity
 from missions import MissionManager
+from intro import IntroSequence
 from save_system import save_game, load_game, delete_save
 from hud import (
     draw_starfield,
     draw_wireframe_entity,
     draw_projectiles,
+    draw_flares,
     draw_sparks,
     draw_hud,
     draw_docked_overlay,
     draw_pause_help_overlay,
     draw_solar_map_overlay,
     draw_title_screen,
+    draw_intro_overlay,
 )
 
 
@@ -53,6 +58,9 @@ class Game:
 
         self.star_dirs = build_starfield(380)
         self.in_title = True
+        self.in_intro = False
+        self.intro_seq = IntroSequence()
+        self.anim_time = 0.0
         self.paused = False
         self.show_map = False
         self.mouse_flight = False
@@ -62,9 +70,12 @@ class Game:
         self.comms_msg = ""
         self.comms_timer = 0.0
         self.hit_marker_timer = 0.0
+        self.hit_flash_timer = 0.0
+        self.shake_timer = 0.0
         self.dock_tab = "services"
         self.dock_msg = ""
         self.sparks = []
+        self.flares = []
         self.player = PlayerShip()
         self.missions = MissionManager()
 
@@ -91,7 +102,7 @@ class Game:
             self.font = pygame.font.SysFont("monospace", 18, bold=True)
             self.small_font = pygame.font.SysFont("monospace", 15, bold=True)
 
-    def start_career(self, new_game: bool = False):
+    def start_career(self, new_game: bool = False, play_intro: bool = False):
         if new_game:
             delete_save()
             self.saved_profile = None
@@ -107,6 +118,11 @@ class Game:
             self.load_sector("CERES", initial=True)
             self.set_comms("CERES CONTROL: Dock at hub and check [MISSIONS] for first assignment.", 5.0)
         self.in_title = False
+        if play_intro:
+            self.intro_seq.reset()
+            self.in_intro = True
+        else:
+            self.in_intro = False
         self.sfx.play("dock")
 
     def cycle_resolution(self):
@@ -122,6 +138,30 @@ class Game:
             d = normalize(rng.normal(size=3))
             spd = float(rng.uniform(120.0, 420.0))
             self.sparks.append(Spark(pos, d * spd, color, life=float(rng.uniform(0.35, 0.85))))
+
+    def deploy_flare(self):
+        if self.player.flares <= 0:
+            self.set_status("NO COUNTERMEASURE FLARES REMAINING", 1.5)
+            self.sfx.play("ui")
+            return
+        self.player.flares -= 1
+        f_pos = self.player.pos - self.player.orient.forward * 24.0 - self.player.orient.up * 8.0
+        f_vel = self.player.vel * 0.35 - self.player.orient.forward * 140.0
+        flare = CountermeasureFlare(f_pos, f_vel)
+        self.flares.append(flare)
+
+        # Seduce any incoming enemy torpedoes within decoy range
+        decoyed = 0
+        for p in self.projectiles:
+            if p.alive and p.owner == "enemy" and p.is_torpedo:
+                if float(np.linalg.norm(p.pos - self.player.pos)) <= config.FLARE_DECOY_RANGE:
+                    p.target = flare
+                    decoyed += 1
+        if decoyed > 0:
+            self.set_status(f"FLARES DEPLOYED — {decoyed} TORPEDO DECOYED!", 2.0)
+        else:
+            self.set_status(f"FLARE DEPLOYED ({self.player.flares} LEFT)", 1.4)
+        self.sfx.play("ui")
 
     def _spawn_escort_convoy(self):
         gates = [e for e in self.entities if e.alive and e.kind == "gate"]
@@ -154,6 +194,7 @@ class Game:
         self.entities = [self.station]
         self.projectiles = []
         self.sparks = []
+        self.flares = []
         self.set_status(f"ARRIVED: {self.sector_info['name']}", duration=3.0)
 
         self.entities.append(CargoHauler(f"{sector_id} Freighter", self.station.pos, orbit_radius=1250.0, phase=0.8))
@@ -185,6 +226,10 @@ class Game:
                 needed = active_m["kills_required"] - self.missions.progress
                 raider_count = max(raider_count, needed)
                 self.set_comms(active_m["comms_enter"], duration=5.0)
+                if active_m["id"] == "ACT4_EUROPA":
+                    # Spawn Act IV Syndicate Command Frigate + extra friendly wingman
+                    self.entities.append(SyndicateFrigate("CS-TYPHON // FRIGATE", pos=(0.0, 140.0, 2100.0)))
+                    self.entities.append(PatrolCorvette("SD Wingman-2", self.station.pos + np.array([600.0, 0.0, 0.0])))
 
         include_gunship = sector_id in ("VESTA", "EROS", "MARS", "GANYMEDE", "EUROPA") or (
             active_m is not None and active_m.get("kind") == "bounty" and active_m["sector"] == sector_id
@@ -280,7 +325,6 @@ class Game:
             p.vel = p.orient.forward * (p.max_speed * 0.35)
             self.set_status("LAUNCH CLEARED // SAFE FLIGHT", duration=2.2)
 
-            # Spawn convoy if escort mission is active in this sector and no convoy exists yet
             active_m = self.missions.get_active_mission()
             has_convoy = any(e.alive and e.kind == "escort" for e in self.entities)
             if active_m and active_m.get("kind") == "escort" and active_m["sector"] == self.sector_id and not self.missions.is_active_complete() and not self.missions.failed and not has_convoy:
@@ -313,15 +357,16 @@ class Game:
                     self.dock_msg = "HULL PLATING REPAIRED TO 100%"
                 self.sfx.play("ui")
             elif key in (pygame.K_3, pygame.K_KP3):
-                if p.torpedoes >= p.max_torpedoes:
-                    self.dock_msg = "TORPEDO BAY ALREADY FULL"
+                if p.torpedoes >= p.max_torpedoes and p.flares >= p.max_flares:
+                    self.dock_msg = "ORDNANCE BAYS ALREADY FULL"
                 elif p.credits < 150:
                     self.dock_msg = "INSUFFICIENT CREDITS (NEED 150 CR)"
                 else:
                     p.credits -= 150
                     p.torpedoes = min(p.max_torpedoes, p.torpedoes + 2)
+                    p.flares = p.max_flares
                     save_game(p, self.sector_id, self.missions)
-                    self.dock_msg = f"TORPEDO BAY REARMED ({p.torpedoes}/{p.max_torpedoes})"
+                    self.dock_msg = f"ORDNANCE REARMED (TORP {p.torpedoes}/{p.max_torpedoes}, FLARES FULL)"
                 self.sfx.play("ui")
             elif key == pygame.K_s:
                 ok = save_game(p, self.sector_id, self.missions)
@@ -402,17 +447,54 @@ class Game:
     def run(self):
         while True:
             dt = min(self.clock.tick(config.FPS) / 1000.0, 0.05)
+            self.anim_time += dt
 
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     pygame.quit()
                     sys.exit()
-                elif event.type == pygame.MOUSEWHEEL and self.mouse_flight and not self.in_title and not self.paused and not self.show_map and not self.player.docked:
+                elif event.type == pygame.MOUSEWHEEL and self.mouse_flight and not self.in_title and not self.in_intro and not self.paused and not self.show_map and not self.player.docked:
                     self.player.throttle = float(np.clip(self.player.throttle + event.y * 0.08, 0.0, 1.0))
-                elif event.type == pygame.MOUSEBUTTONDOWN and self.mouse_flight and not self.in_title and not self.paused and not self.show_map and not self.player.docked and self.player.hull > 0:
+                elif event.type == pygame.MOUSEBUTTONDOWN and self.mouse_flight and not self.in_title and not self.in_intro and not self.paused and not self.show_map and not self.player.docked and self.player.hull > 0:
                     if event.button == 3 and self.player.torpedoes > 0:
                         self.fire_torpedo()
                 elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_F11:
+                        self.cycle_resolution()
+                        continue
+                    if event.key == pygame.K_F4:
+                        self.mouse_invert_y = not self.mouse_invert_y
+                        mode = "INVERTED (FLIGHT SIM)" if self.mouse_invert_y else "CURSOR-FOLLOW (INTUITIVE)"
+                        self.set_status(f"MOUSE Y-AXIS: {mode}", 2.2)
+                        self.sfx.play("ui")
+                        continue
+
+                    if self.in_intro:
+                        if event.key in (pygame.K_SPACE, pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_RIGHT):
+                            if self.intro_seq.next_slide():
+                                self.in_intro = False
+                            self.sfx.play("ui")
+                        elif event.key == pygame.K_LEFT:
+                            self.intro_seq.prev_slide()
+                            self.sfx.play("ui")
+                        elif event.key == pygame.K_ESCAPE:
+                            self.intro_seq.skip()
+                            self.in_intro = False
+                            self.sfx.play("ui")
+                        continue
+
+                    if self.in_title:
+                        if event.key == pygame.K_ESCAPE:
+                            pygame.quit()
+                            sys.exit()
+                        elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
+                            self.start_career(new_game=False, play_intro=False)
+                        elif event.key == pygame.K_i:
+                            self.start_career(new_game=False, play_intro=True)
+                        elif event.key == pygame.K_n:
+                            self.start_career(new_game=True, play_intro=True)
+                        continue
+
                     if event.key == pygame.K_ESCAPE:
                         if self.show_map:
                             self.show_map = False
@@ -420,18 +502,6 @@ class Game:
                         else:
                             pygame.quit()
                             sys.exit()
-                    elif event.key == pygame.K_F11:
-                        self.cycle_resolution()
-                    elif event.key == pygame.K_F4:
-                        self.mouse_invert_y = not self.mouse_invert_y
-                        mode = "INVERTED (FLIGHT SIM)" if self.mouse_invert_y else "CURSOR-FOLLOW (INTUITIVE)"
-                        self.set_status(f"MOUSE Y-AXIS: {mode}", 2.2)
-                        self.sfx.play("ui")
-                    elif self.in_title:
-                        if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
-                            self.start_career(new_game=False)
-                        elif event.key == pygame.K_n:
-                            self.start_career(new_game=True)
                     elif event.key == pygame.K_F1:
                         self.paused = not self.paused
                         self.show_map = False
@@ -451,9 +521,9 @@ class Game:
                     elif self.player.hull <= 0:
                         if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER):
                             self.saved_profile = load_game()
-                            self.start_career(new_game=False)
+                            self.start_career(new_game=False, play_intro=False)
                         elif event.key == pygame.K_BACKSPACE:
-                            self.start_career(new_game=True)
+                            self.start_career(new_game=True, play_intro=False)
                     else:
                         if event.key == pygame.K_t:
                             self.cycle_target()
@@ -467,6 +537,8 @@ class Game:
                             if self.player.match_target_speed():
                                 self.set_status(f"MATCHED SPEED: {int(self.player.throttle * self.player.max_speed)} m/s", 1.8)
                                 self.sfx.play("ui")
+                        elif event.key == pygame.K_v:
+                            self.deploy_flare()
                         elif event.key == pygame.K_j:
                             self.try_jump_gate()
                         elif event.key == pygame.K_p:
@@ -474,11 +546,16 @@ class Game:
                         elif event.key in (pygame.K_m, pygame.K_KP_PERIOD) and self.player.torpedoes > 0:
                             self.fire_torpedo()
 
-            if self.in_title:
+            if self.in_title or self.in_intro:
+                self.station.update(dt)
+                if self.in_intro:
+                    self.intro_seq.update(dt)
+                self.sfx.update_engine_hum(0.0, False, active=False)
+            elif self.player.docked:
                 self.station.update(dt)
                 self.sfx.update_engine_hum(0.0, False, active=False)
             else:
-                in_flight = not self.paused and not self.show_map and not self.player.docked and self.player.hull > 0
+                in_flight = not self.paused and not self.show_map and self.player.hull > 0
                 if in_flight:
                     self.update_flight(dt)
                 self.sfx.update_engine_hum(self.player.throttle, self.player.afterburner, active=in_flight)
@@ -507,6 +584,10 @@ class Game:
 
         if self.hit_marker_timer > 0.0:
             self.hit_marker_timer = max(0.0, self.hit_marker_timer - dt)
+        if self.hit_flash_timer > 0.0:
+            self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        if self.shake_timer > 0.0:
+            self.shake_timer = max(0.0, self.shake_timer - dt)
 
         keys = pygame.key.get_pressed()
 
@@ -632,10 +713,15 @@ class Game:
                 self.player.vel = push * max(60.0, impact_spd * 0.45)
                 dmg = max(8.0, impact_spd * 0.08)
                 self.player.apply_damage(dmg)
+                self.hit_flash_timer = 0.18
+                self.shake_timer = 0.22
                 self.set_status(f"COLLISION WARNING: {ent.name.upper()}", duration=1.5)
                 self.sfx.play("shield_hit")
                 if self.player.hull <= 0:
                     self.sfx.play("explosion")
+
+        for f in self.flares:
+            f.update(dt)
 
         for proj in self.projectiles:
             if not proj.alive:
@@ -646,6 +732,8 @@ class Game:
                 if segment_sphere_hit(proj.prev_pos, proj.pos, self.player.pos, 18.0):
                     proj.alive = False
                     self.player.apply_damage(proj.damage)
+                    self.hit_flash_timer = 0.14
+                    self.shake_timer = 0.18
                     self.sfx.play("shield_hit")
                     if self.player.hull <= 0:
                         self.sfx.play("explosion")
@@ -665,6 +753,22 @@ class Game:
                                     self.set_comms(comms, duration=6.0)
                             break
             else:
+                # Allow player lasers to intercept incoming enemy torpedoes!
+                if proj.owner == "player" and not proj.is_torpedo:
+                    intercepted = False
+                    for ep in self.projectiles:
+                        if ep.alive and ep.owner == "enemy" and ep.is_torpedo:
+                            if segment_sphere_hit(proj.prev_pos, proj.pos, ep.pos, 26.0):
+                                ep.alive = False
+                                proj.alive = False
+                                self.spawn_explosion(ep.pos, color=config.HUD_CYAN, count=10)
+                                self.set_status("INCOMING TORPEDO INTERCEPTED!", 1.5)
+                                self.sfx.play("hit")
+                                intercepted = True
+                                break
+                    if intercepted:
+                        continue
+
                 for ent in self.entities:
                     if not ent.alive or ent.kind in ("station", "gate", "friendly", "escort"):
                         continue
@@ -677,12 +781,12 @@ class Game:
                                 self.hit_marker_timer = 0.12
                             if ent.hull <= 0:
                                 ent.alive = False
-                                self.spawn_explosion(ent.pos, color=config.HUD_AMBER, count=20)
+                                self.spawn_explosion(ent.pos, color=config.HUD_AMBER, count=28 if getattr(ent, "is_boss", False) else 20)
                                 self.sfx.play("explosion")
                                 if proj.owner == "player":
                                     self.player.credits += ent.bounty
                                     self.player.kills += 1
-                                    self.set_status(f"DESTROYED {ent.name.upper()} (+{ent.bounty} CR)", duration=2.2)
+                                    self.set_status(f"DESTROYED {ent.name.upper()} (+{ent.bounty} CR)", duration=2.4)
                                     completed, comms = self.missions.record_kill(self.sector_id)
                                     if completed and comms:
                                         self.set_comms(comms, duration=6.0)
@@ -699,9 +803,24 @@ class Game:
         self.entities = [e for e in self.entities if e.alive]
         self.projectiles = [p for p in self.projectiles if p.alive]
         self.sparks = [s for s in self.sparks if s.alive]
+        self.flares = [f for f in self.flares if f.alive]
+
+    def _get_missile_warning_dist(self):
+        closest = None
+        for p in self.projectiles:
+            if p.alive and p.owner == "enemy" and p.is_torpedo and p.target is self.player:
+                d = float(np.linalg.norm(p.pos - self.player.pos))
+                if closest is None or d < closest:
+                    closest = d
+        return closest
 
     def render(self):
         self.screen.fill(config.BG_COLOR)
+
+        shake = (0, 0)
+        if self.shake_timer > 0.0:
+            amp = 3
+            shake = (int(math.sin(self.anim_time * 95.0) * amp), int(math.cos(self.anim_time * 110.0) * amp))
 
         draw_starfield(self.screen, self.star_dirs, self.player.orient, self.width, self.height, self.focal_length)
 
@@ -713,7 +832,7 @@ class Game:
         for ent in visible:
             draw_wireframe_entity(
                 self.screen, self.player.pos, self.player.orient,
-                ent, self.width, self.height, self.focal_length
+                ent, self.width, self.height, self.focal_length, shake=shake,
             )
 
         if self.in_title:
@@ -722,12 +841,26 @@ class Game:
                 has_save=(self.saved_profile is not None),
                 width=self.width, height=self.height,
                 mouse_invert_y=self.mouse_invert_y,
+                anim_time=self.anim_time,
+            )
+            pygame.display.flip()
+            return
+
+        if self.in_intro:
+            draw_intro_overlay(
+                self.screen, self.font, self.small_font,
+                self.intro_seq, self.width, self.height,
+                anim_time=self.anim_time,
             )
             pygame.display.flip()
             return
 
         draw_projectiles(
             self.screen, self.projectiles, self.player.pos, self.player.orient,
+            self.width, self.height, self.focal_length
+        )
+        draw_flares(
+            self.screen, self.flares, self.player.pos, self.player.orient,
             self.width, self.height, self.focal_length
         )
         draw_sparks(
@@ -748,6 +881,8 @@ class Game:
             mission_failed=self.missions.failed,
             mouse_flight=self.mouse_flight,
             mouse_invert_y=self.mouse_invert_y,
+            hit_flash_timer=self.hit_flash_timer,
+            missile_warning_dist=self._get_missile_warning_dist(),
         )
 
         if self.paused:
@@ -764,7 +899,7 @@ class Game:
                 self.screen, self.font, self.small_font,
                 self.player, self.sector_id, self.sector_info, self.width, self.height,
                 dock_tab=self.dock_tab, dock_msg=self.dock_msg,
-                mission_mgr=self.missions,
+                mission_mgr=self.missions, anim_time=self.anim_time,
             )
         elif self.player.hull <= 0:
             over = self.font.render("HULL BREACH // SHIP DESTROYED", True, config.HUD_RED)

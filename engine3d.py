@@ -310,3 +310,39 @@ def map_mouse_axis(offset_norm: float, deadzone: float = 0.08) -> float:
     scaled = (mag - deadzone) / (1.0 - deadzone)
     curved = 0.35 * scaled + 0.65 * (scaled * scaled)
     return math.copysign(curved, clamped)
+
+
+def create_frigate_mesh(scale=48.0) -> WireframeMesh:
+    """Heavy Syndicate Command Frigate (CS-TYPHON class) wireframe."""
+    s = scale
+    verts = [
+        [ 0.0,      0.10 * s,  2.2 * s],   # 0 prow
+        [-0.9 * s,  0.42 * s,  0.9 * s],   # 1 fwd-L top
+        [ 0.9 * s,  0.42 * s,  0.9 * s],   # 2 fwd-R top
+        [-0.9 * s, -0.38 * s,  0.9 * s],   # 3 fwd-L bot
+        [ 0.9 * s, -0.38 * s,  0.9 * s],   # 4 fwd-R bot
+        [-1.8 * s,  0.22 * s, -0.2 * s],   # 5 port wing pod
+        [ 1.8 * s,  0.22 * s, -0.2 * s],   # 6 stbd wing pod
+        [-1.1 * s,  0.55 * s, -1.5 * s],   # 7 aft-L top
+        [ 1.1 * s,  0.55 * s, -1.5 * s],   # 8 aft-R top
+        [-1.1 * s, -0.45 * s, -1.5 * s],   # 9 aft-L bot
+        [ 1.1 * s, -0.45 * s, -1.5 * s],   # 10 aft-R bot
+    ]
+    faces = [
+        [0, 2, 1],
+        [0, 3, 4],
+        [0, 1, 3],
+        [0, 4, 2],
+        [1, 2, 8, 7],
+        [4, 3, 9, 10],
+        [1, 7, 5],
+        [1, 5, 3],
+        [3, 5, 9],
+        [5, 7, 9],
+        [2, 6, 8],
+        [2, 4, 6],
+        [4, 10, 6],
+        [6, 10, 8],
+        [7, 8, 10, 9],
+    ]
+    return WireframeMesh(verts, faces)

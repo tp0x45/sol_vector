@@ -1,13 +1,19 @@
 # SOL VECTOR
 
-**Sol Vector** is a cross-platform 3D wireframe space combat, flight, trading, and orbital navigation simulation written in Python (`pygame-ce` + `numpy`). Set in an original hard-sci-fi Solar System (2314 AD), it features zero external binary assets—all 3D meshes, HUD graphics, and 16-bit synth sound effects are generated procedurally in code.
+**Sol Vector** is a cross-platform 3D wireframe space combat, flight, trading, and orbital navigation simulation written in Python (`pygame-ce` + `numpy`). Set in the original **Solar Confederation Era (2482 AD)**, it features zero external binary assets—all 3D meshes, HUD graphics, and 16-bit synth sound effects are generated procedurally in code.
 
-## Key Features (`v0.5.0`)
-* **Depth-Dimmed 3D Wireframe Engine:** Gimbal-lock-free orthonormal orientation, near-plane edge clipping, distance-based brightness attenuation, Coriolis stations, transit gates, deterministic asteroid fields, and 4 vessel classes (*Belt Raider*, *Syndicate Gunship*, *Cargo Hauler*, *Patrol Corvette*).
-* **4-Act Campaign & Dynamic Side Contracts:** Play through a 5-operation Solar System story campaign **plus repeatable local Escort Convoy & Gunship Bounty contracts** at every orbital hub.
-* **Station Terminal (`SERVICES`, `OUTFITTING`, `MARKET`, `MISSIONS`):** Service your ship, upgrade **6 systems** (including *Expanded Cargo Bay* up to `24t`) across 4 levels, and trade 4 regional commodities.
-* **Intuitive Mouse Flight (`F3`) & Invert-Y (`F4`):** Cursor-follow steering by default with deadzone ring and smooth quadratic curve, plus full Keyboard & Numeric Keypad parity.
-* **Title Screen, 2D Sol Map (`G` / `F2`) & Auto-Save:** Animated 3D launch screen and atomic JSON persistence (`~/.local/share/sol_vector/save.json`).
+## Inspirations
+Sol Vector is an original love letter to classic space-flight simulations and grand science fiction, drawing inspiration from:
+* ***Elite* (1984):** Backface-culled wireframe vessels, rotating Coriolis stations, and the 3D lollipop scanner.
+* ***Wing Commander* (1990):** Tactical HUD clarity, campaign briefings, and ship progression.
+* ***Star Wars*, *The Expanse*, and *Foundation*:** Interplanetary orbital logistics, hard-sci-fi frontier politics, and high-stakes starfighter dogfights.
+
+## Key Features (`v0.7.0`)
+* **Stylized Startup Screen & Animated Intro Mode (`[I]`):** Live 3D orbital title screen with rotating corvette hologram plus a 4-slide animated briefing explaining the 2482 AD setting, combat, docking, and interplanetary **Transit Jumps**.
+* **Upgraded Station Terminal:** Retro hangar bezel with live rotating 3D hull hologram and 4 tabs (`SERVICES`, `OUTFITTING`, `MARKET`, `MISSIONS`).
+* **Classic Retro Feel & Accessible Controls:** Preserves the *Elite*-inspired 3D lollipop radar and full Keyboard/Numpad parity alongside optional Cursor-Follow Mouse Flight (`F3` / `F4`).
+* **4-Act Campaign, Boss Flagship & Dynamic Contracts:** 5 story operations culminating with the `CS-TYPHON` Command Frigate at Europa, plus repeatable Convoy Escort & Gunship Bounty contracts and Countermeasure Flares (`V`).
+* **Interactive 2D Sol Map (`G` / `F2`) & Auto-Save:** 7 real-world Solar System sectors with atomic JSON persistence (`~/.local/share/sol_vector/save.json`).
 
 ## Quick Start
 
@@ -33,7 +39,7 @@ PYTHONPATH=. pytest -v
 ```
 
 ## Documentation
-* **[MANUAL.md](MANUAL.md)** — Illustrated Pilot's Field Manual (Lore, Vessel Recognition Chart & Command Reference)
+* **[MANUAL.md](MANUAL.md)** — Illustrated Pilot's Field Manual (2482 AD Lore, Vessel Chart, Astronomical Map & Command Reference)
 * **[CHANGELOG.md](CHANGELOG.md)** — Version history and release notes
 * **[CONTEXT.md](CONTEXT.md)** — Architecture overview and development roadmap
 

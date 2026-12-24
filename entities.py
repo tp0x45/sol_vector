@@ -10,6 +10,7 @@ from engine3d import (
     create_gunship_mesh,
     create_hauler_mesh,
     create_corvette_mesh,
+    create_frigate_mesh,
     create_asteroid_mesh,
 )
 import config
@@ -58,6 +59,9 @@ class PlayerShip:
         self.laser_overheated = False
         self.fire_cooldown = 0.0
         self.torpedoes = self.max_torpedoes
+        self.flares = config.PLAYER_MAX_FLARES
+        self.max_flares = config.PLAYER_MAX_FLARES
+        self.flare_regen_timer = 0.0
         self.credits = 1250
         self.kills = 0
         self.cargo = default_cargo()
@@ -203,6 +207,11 @@ class PlayerShip:
             self.laser_overheated = False
 
         self.fire_cooldown = max(0.0, self.fire_cooldown - dt)
+        if self.flares < self.max_flares:
+            self.flare_regen_timer += dt
+            if self.flare_regen_timer >= 12.0:
+                self.flare_regen_timer = 0.0
+                self.flares += 1
 
     def _run_nav_autopilot(self, dt: float):
         tgt = self.target
@@ -568,8 +577,10 @@ class Projectile:
             to_tgt = normalize(self.target.pos - self.pos)
             spd = float(np.linalg.norm(self.vel))
             cur_dir = normalize(self.vel)
-            new_dir = normalize(cur_dir + to_tgt * 3.5 * dt)
-            self.vel = new_dir * max(spd, 820.0)
+            turn_gain = 1.65 if self.owner == 'enemy' else 3.5
+            min_spd = 460.0 if self.owner == 'enemy' else 820.0
+            new_dir = normalize(cur_dir + to_tgt * turn_gain * dt)
+            self.vel = new_dir * max(spd, min_spd)
 
         self.pos += self.vel * dt
 
@@ -624,3 +635,76 @@ class EscortFreighter(SpaceEntity):
         self.orient.up = normalize(np.cross(fwd, self.orient.right))
         self.vel = fwd * 115.0
         self.pos += self.vel * dt
+
+
+class CountermeasureFlare:
+    """Thermal decoy flare deployed via [V] to seduce incoming enemy torpedoes."""
+    def __init__(self, pos, vel):
+        self.pos = np.array(pos, dtype=np.float64)
+        self.vel = np.array(vel, dtype=np.float64)
+        self.life = 4.0
+        self.alive = True
+
+    def update(self, dt: float):
+        self.life -= dt
+        if self.life <= 0:
+            self.alive = False
+            return
+        self.pos += self.vel * dt
+        self.vel *= max(0.0, 1.0 - 0.8 * dt)
+
+
+class SyndicateFrigate(SpaceEntity):
+    """Act IV Boss Flagship (CS-TYPHON): armored hull, twin lasers & telegraphed torpedoes."""
+    def __init__(self, name="CS-TYPHON // COMMAND FRIGATE", pos=(0.0, 120.0, 1900.0)):
+        super().__init__(
+            name=name,
+            kind="enemy",
+            pos=pos,
+            mesh=create_frigate_mesh(46.0),
+            color=config.HUD_RED,
+            radius=config.FRIGATE_HIT_RADIUS,
+        )
+        self.hull = 220.0
+        self.max_hull = 220.0
+        self.fire_timer = 2.0
+        self.torp_timer = 7.5
+        self.bounty = 1800
+        self.is_boss = True
+
+    def update(self, dt: float, player: PlayerShip, projectiles: list):
+        if not self.alive:
+            return
+        if self.hit_flash > 0.0:
+            self.hit_flash = max(0.0, self.hit_flash - dt)
+
+        to_player = player.pos - self.pos
+        dist = float(np.linalg.norm(to_player))
+        dir_to_player = normalize(to_player)
+
+        local_target = self.orient.world_to_local(dir_to_player)
+        turn_rate = config.FRIGATE_TURN_RATE * dt
+        if abs(local_target[0]) > 0.04:
+            self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
+        if abs(local_target[1]) > 0.04:
+            self.orient.pitch(math.copysign(min(abs(local_target[1]), turn_rate), local_target[1]))
+
+        speed = config.FRIGATE_SPEED if dist > 650.0 else config.FRIGATE_SPEED * 0.45
+        self.vel = self.orient.forward * speed
+        self.pos += self.vel * dt
+
+        self.fire_timer -= dt
+        aim_dot = float(np.dot(self.orient.forward, dir_to_player))
+        if dist < 2400.0 and aim_dot > 0.90 and self.fire_timer <= 0.0:
+            self.fire_timer = 1.85
+            for wing in (-1.0, 1.0):
+                bolt_pos = self.pos + self.orient.forward * 58.0 + self.orient.right * (24.0 * wing)
+                bolt_vel = self.orient.forward * 980.0 + self.vel * 0.15
+                projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=10.0))
+
+        self.torp_timer -= dt
+        if dist < 2500.0 and dist > 450.0 and aim_dot > 0.85 and self.torp_timer <= 0.0:
+            self.torp_timer = 9.0
+            t_pos = self.pos + self.orient.forward * 65.0 - self.orient.up * 12.0
+            t_vel = self.orient.forward * 460.0
+            projectiles.append(Projectile(t_pos, t_vel, owner="enemy", damage=26.0, is_torpedo=True, target=player))

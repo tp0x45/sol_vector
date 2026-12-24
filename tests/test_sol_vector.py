@@ -12,18 +12,23 @@ from engine3d import (
     create_gunship_mesh,
     create_hauler_mesh,
     create_corvette_mesh,
+    create_frigate_mesh,
 )
 from entities import (
     PlayerShip,
     CoriolisStation,
     EnemyRaider,
     EnemyGunship,
+    SyndicateFrigate,
     CargoHauler,
     EscortFreighter,
     PatrolCorvette,
+    CountermeasureFlare,
+    Projectile,
 )
 from upgrades import compute_ship_stats, get_next_upgrade_cost, MAX_UPGRADE_LEVEL
 from missions import MissionManager, CAMPAIGN_MISSIONS
+from intro import IntroSequence, INTRO_SLIDES
 from trade import buy_commodity, sell_commodity, get_sector_prices, total_cargo_tons
 from save_system import save_game, load_game, delete_save
 import config
@@ -246,7 +251,7 @@ def test_save_and_load_roundtrip_with_missions_and_cargo():
 
 
 def test_new_vessel_meshes_and_entities():
-    for mesh_fn in (create_gunship_mesh, create_hauler_mesh, create_corvette_mesh):
+    for mesh_fn in (create_gunship_mesh, create_hauler_mesh, create_corvette_mesh, create_frigate_mesh):
         m = mesh_fn()
         assert len(m.vertices) >= 9
         assert len(m.faces) >= 8
@@ -306,3 +311,46 @@ def test_depth_dimmed_color():
     far_col = compute_depth_color((100, 200, 250), 4500.0)
     assert near_col == (100, 200, 250)
     assert far_col[0] < near_col[0] and far_col[1] < near_col[1] and far_col[2] < near_col[2]
+
+
+def test_intro_sequence_navigation_and_skip():
+    seq = IntroSequence()
+    assert seq.total_slides == len(INTRO_SLIDES) == 4
+    assert seq.index == 0
+    assert seq.finished is False
+
+    assert seq.next_slide() is False
+    assert seq.index == 1
+    seq.prev_slide()
+    assert seq.index == 0
+
+    for _ in range(3):
+        assert seq.next_slide() is False
+    assert seq.next_slide() is True
+    assert seq.finished is True
+
+    seq.reset()
+    assert seq.index == 0 and seq.finished is False
+    seq.skip()
+    assert seq.finished is True
+
+
+def test_syndicate_frigate_launches_torpedo():
+    player = PlayerShip()
+    player.pos = np.array([0.0, 0.0, 1200.0])
+    frigate = SyndicateFrigate(pos=(0.0, 0.0, 0.0))
+    frigate.torp_timer = 0.0
+    projectiles = []
+    frigate.update(0.1, player, projectiles)
+    torps = [p for p in projectiles if p.is_torpedo and p.owner == "enemy"]
+    assert len(torps) == 1
+    assert torps[0].target is player
+
+
+def test_countermeasure_flare_decoy_and_lifetime():
+    flare = CountermeasureFlare(pos=(0.0, 0.0, 0.0), vel=(0.0, 0.0, -100.0))
+    torp = Projectile(pos=(0.0, 0.0, 300.0), vel=(0.0, 0.0, -460.0), owner="enemy", damage=26.0, is_torpedo=True, target=flare)
+    torp.update(0.1)
+    assert torp.alive is True
+    flare.update(4.5)
+    assert flare.alive is False

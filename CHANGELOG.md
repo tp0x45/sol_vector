@@ -2,31 +2,32 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
-## [v0.5.0] - 2026-12-23
+## [v0.7.0] - 2026-12-24
 ### Added
-- **Repeatable Local Side Contracts (`missions.py`, `entities.py`, `main.py`):**
-  - **Convoy Escort Contracts:** Launch with `CONVOY-1` (`EscortFreighter`) and protect it from raiders until it reaches the sector's transit gate (`750 CR`).
-  - **Gunship Bounty Contracts:** Hunt heavy Syndicate Gunships in the local sector (`950 CR`).
-- **6th Upgrade Track — Expanded Cargo Bay (`upgrades.py`):** Upgrade cargo hold from `12t -> 16t -> 20t -> 24t` in `[ OUTFITTING ]` (`[6]`).
-- **Vessel Recognition Chart (`docs/images/vessels_roster.png`):** Procedurally rendered 3D wireframe silhouettes of all 4 vessel classes added to `MANUAL.md`.
-- **Real-Scale Solar System Chart (`docs/images/real_solar_system.jpg`):** Added astronomical orbital transit diagram (Sun to Jovian moons, `1.00–5.20 AU`) and real-world celestial reference table to `MANUAL.md`.
-- **Expanded Story & Lore in `MANUAL.md`:** Detailed background of the 2314 AD Solar System, factions, and 4-Act campaign arc.
-- **Expanded Unit Tests:** Added tests for `cargo_bay` upgrade scaling and Escort/Bounty side contracts (`17` passing tests total).
+- **Stylized Startup / Title Screen (`hud.py`):** Retro vector emblem, subtle scanline bezel, live rotating 3D Corvette hologram, and `[I]` Intro Briefing launch option.
+- **Animated Intro Mode (`intro.py`, `hud.py`, `main.py`):** 4-slide animated orientation sequence (auto-plays on New Career or via `[I]`, skippable with `ESC`) introducing the **2482 AD Solar Confederation** lore, controls, station docking, and step-by-step **Interplanetary Transit Jump** guide.
+- **Upgraded Docked Station Terminal (`hud.py`):** Framed hangar UI with highlighted active tab bar and live rotating 3D hull hologram in `[ SERVICES ]`.
+- **Tactical Countermeasures & Act IV Flagship (`entities.py`, `main.py`):** Countermeasure Flares (`V`) to decoy incoming torpedoes, laser torpedo interception, subtle cockpit hit-shake/flash, and the `CS-TYPHON` Syndicate Command Frigate boss in Act IV at Europa.
+- **Inspirations Section (`README.md`) & 2482 AD Era Refresh:** Updated lore and documentation across `README.md`, `MANUAL.md`, `CHANGELOG.md`, and `CONTEXT.md`.
+- **Expanded Unit Tests:** `21` passing `pytest` tests covering `IntroSequence`, flare decoys, `SyndicateFrigate`, and all core systems.
+
+## [v0.5.0] - 2026-12-23
+- Added repeatable local Escort Convoy & Gunship Bounty contracts, 6th upgrade track (`cargo_bay`), `vessels_roster.png`, and `real_solar_system.jpg` astronomical chart in `MANUAL.md`.
 
 ## [v0.4.0] - 2026-12-23
-- Added animated Title Screen, Orbital Commodity Trading (`trade.py` + `[ MARKET ]` tab), depth-dimmed wireframes, intuitive Cursor-Follow mouse steering with `F4` Invert-Y toggle and deadzone response curve.
+- Added Title Screen, Orbital Commodity Trading (`trade.py` + `[ MARKET ]`), depth-dimmed wireframes, and intuitive Cursor-Follow mouse steering (`F3` / `F4`).
 
 ## [v0.3.0] - 2026-12-23
-- Added `EnemyGunship`, `CargoHauler`, `PatrolCorvette`, Virtual-Joystick Mouse Steering (`F3`), and procedural fusion torch engine hum (`sound.py`).
+- Added `EnemyGunship`, `CargoHauler`, `PatrolCorvette`, Mouse Steering (`F3`), and procedural fusion torch engine hum.
 
 ## [v0.2.5] - 2026-12-23
-- Added 4-Act Solar System campaign (`missions.py`), Station `[ MISSIONS ]` tab, 2D Sol System Map (`G` / `F2`), and Tactical Radio Comms bar.
+- Added 4-Act Campaign (`missions.py`), Station `[ MISSIONS ]` tab, 2D Sol System Map (`G` / `F2`), and Tactical Radio Comms bar.
 
 ## [v0.2.0] - 2026-12-23
-- Added Station Outfitting (`upgrades.py`, 5 systems x 4 levels) and atomic JSON save system (`save_system.py`).
+- Added Station Outfitting (`upgrades.py`) and atomic JSON save system (`save_system.py`).
 
 ## [v0.1.6] - 2026-12-23
-- Added gimbaled pulse lasers (`6.5°`), Match Target Speed (`X`), Fine-Aim (`Shift`), segment-sphere collisions, 3D near-plane clipping, hit-marker, explosion sparks, and `pytest` suite.
+- Added gimbaled pulse lasers (`6.5°`), Match Target Speed (`X`), Fine-Aim (`Shift`), segment-sphere collisions, near-plane clipping, hit-marker, sparks, and `pytest` suite.
 
 ## [v0.1.5] - 2026-11-22
 - Initial feature-complete prototype.
