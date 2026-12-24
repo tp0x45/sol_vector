@@ -1,23 +1,38 @@
 # SOL VECTOR
 
-**Sol Vector** is a cross-platform 3D wireframe space combat, flight, trading, and orbital navigation simulation written in Python (`pygame-ce` + `numpy`). Set in the original **Solar Confederation Era (2482 AD)**, it features zero external binary assets—all 3D meshes, HUD graphics, and 16-bit synth sound effects are generated procedurally in code.
+![Sol Vector Cover Art](assets/title_2.jpg)
+
+**Sol Vector** is a cross-platform 3D wireframe & flat-shaded space combat, flight, trading, and orbital navigation simulation written in Python (`pygame-ce` + `numpy`). Set in the original **Solar Confederation Era (2482 AD)**, it combines crisp procedural 3D vector graphics and 16-bit synth audio with 1990s-inspired illustrated mission briefings, selectable pilot profiles, and offline tactical radio voice comms.
+
+## Visual Showcase
+
+| Space Dogfight & Combat | Orbital Hangar & Trading |
+| :---: | :---: |
+| ![Space Dogfight](assets/intro/intro_02_combat.jpg) | ![Orbital Hangar](assets/intro/intro_03_docking.jpg) |
+
+| Helios Transit Gate Jump | Act IV: Europa Flagship Battle |
+| :---: | :---: |
+| ![Helios Transit Gate](assets/intro/intro_04_transit.jpg) | ![Europa Flagship Battle](assets/missions/act4_europa.jpg) |
+
+| Cockpit HUD & 3D Lollipop Scanner | Helios Sol System Transit Map |
+| :---: | :---: |
+| ![Cockpit HUD Diagram](docs/images/hud_diagram.png) | ![Sol System Sector Map](docs/images/sol_sector_map.png) |
 
 ## Inspirations
 Sol Vector is an original love letter to classic space-flight simulations and grand science fiction, drawing inspiration from:
 * ***Elite* (1984):** Backface-culled wireframe vessels, rotating Coriolis stations, and the 3D lollipop scanner.
-* ***Wing Commander* (1990):** Tactical HUD clarity, campaign briefings, and ship progression.
+* ***Wing Commander* (1990):** Tactical HUD clarity, illustrated campaign briefings, radio voice callouts, and ship progression.
 * ***Star Wars*, *The Expanse*, and *Foundation*:** Interplanetary orbital logistics, hard-sci-fi frontier politics, and high-stakes starfighter dogfights.
 
-## Key Features (`v0.8.4`)
+## Key Features (`v0.8.5`)
+* **Tactical Radio Voice & Cockpit Warnings (`F7`):** 12 offline radio-filtered voice cues (*Missile lock, Shields low, Hull critical, Overheat, Autopilot engaged, Transit drive ready, Hostile down, Docking clamps engaged, Clear to launch, Convoy under attack, Mission accomplished, Promoted*) with cooldowns, priority handling, and persistent `F7` ON/OFF toggle (`tools/generate_voices.py`).
 * **Illustrated Intro & Mission Briefings (90s Sci-Fi Style):** Dedicated painted artwork for all 4 Intro slides, all 5 campaign operations (Ceres, Vesta, Eros, Mars, Europa), and local Convoy Escort/Bounty contracts (~450 KB total optimized).
-* **Pilot Profile Creation & Custom Artwork:** Illustrated sci-fi cover art (toggleable with `[B]`) and a 6-pilot portrait roster (male & female characters) with custom callsign entry saved to `save.json` and displayed inside the Station Terminal.
-* **Stylized Startup Screen & Animated Intro Mode (`[I]`):** Live 3D orbital title screen with rotating corvette hologram plus a 4-slide animated briefing explaining the 2482 AD setting, combat, docking, and interplanetary **Transit Jumps**.
-* **Upgraded Station Terminal:** Retro hangar bezel with live rotating 3D hull hologram and 4 tabs (`SERVICES`, `OUTFITTING`, `MARKET`, `MISSIONS`).
+* **Pilot Profile Creation & Custom Artwork:** Toggleable sci-fi cover art (`[B]`) and a 6-pilot portrait roster (*Valkyrie, Vortex, Phoenix, Falcon, Spectre, Blade*) with custom callsign entry saved to `save.json` and displayed inside the Station Terminal & Campaign Victory debrief.
 * **Dual 3D Render Mode (`F5`) & Sector Planets:** Switch live between **Classic Wireframe** and **Solid Flat-Shaded 3D** with solar directional lighting, plus rotating background planets & moons (Luna, Mars, Ceres, Vesta, Eros, Jupiter) in every sector.
-* **Classic Retro Feel & Accessible Controls:** Preserves the *Elite*-inspired 3D lollipop radar and full Keyboard/Numpad parity alongside optional Cursor-Follow Mouse Flight (`F3` / `F4`).
+* **Classic Retro Feel & Accessible Controls:** Preserves the *Elite*-inspired 3D lollipop radar and full Keyboard/Numpad parity alongside optional Cursor-Follow Mouse Flight (`F3` / `F4`), reliable Nav-Computer Auto-Pilot (`C`), and `ESC` Pause Menu (`Resume / Title / Quit`).
 * **4-Act Campaign, Boss Flagship & Dynamic Contracts:** 5 story operations culminating with the `CS-TYPHON` Command Frigate at Europa, plus repeatable Convoy Escort & Gunship Bounty contracts and Countermeasure Flares (`V`).
 * **Cockpit Space Audio (`F6`) & Transit-Tunnel Jump Animation:** 3-step audio mode (`ALL / SFX ONLY / MUTE`) with hull-conducted synth vibrations and an octagonal vector transit-tunnel sequence when jumping between sectors (`J`).
-* **Pilot Ranks & Persistent Settings (`settings.json`):** Progress through 6 career ranks (*Cadet → Sol Vector Ace*) tracked across combat, trading, and missions, while resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), and audio mode (`F6`) save automatically.
+* **Pilot Ranks & Persistent Settings (`settings.json`):** Progress through 6 career ranks (*Cadet → Sol Vector Ace*) while resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), audio (`F6`), and radio voice (`F7`) save automatically.
 * **Interactive 2D Sol Map (`G` / `F2`) & Auto-Save:** 7 real-world Solar System sectors with atomic JSON persistence (`~/.local/share/sol_vector/save.json`).
 
 ## Quick Start
@@ -27,6 +42,12 @@ python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 python main.py
+```
+
+### Regenerating Tactical Radio Voice Clips (Optional)
+```bash
+pip install edge-tts scipy
+python tools/generate_voices.py
 ```
 
 ## Running Tests
@@ -44,9 +65,9 @@ PYTHONPATH=. pytest -v
 ```
 
 ## Documentation
-* **[MANUAL.md](MANUAL.md)** — Illustrated Pilot's Field Manual (2482 AD Lore, Vessel Chart, Astronomical Map & Command Reference)
+* **[MANUAL.md](MANUAL.md)** — Illustrated Pilot's Field Manual (2482 AD Lore, Pilot Roster, Campaign Dossier, Vessel Chart, Astronomical Map & Command Reference)
 * **[CHANGELOG.md](CHANGELOG.md)** — Version history and release notes
-* **[CONTEXT.md](CONTEXT.md)** — Architecture overview and development roadmap
+* **[CONTEXT.md](CONTEXT.md)** — Architecture overview and development handoff
 
 ## License
 MIT License — Copyright (c) 2026 Tomo Popović. Developed in collaboration with Google Gemini.
