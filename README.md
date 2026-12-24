@@ -69,5 +69,8 @@ PYTHONPATH=. pytest -v
 * **[CHANGELOG.md](CHANGELOG.md)** — Version history and release notes
 * **[CONTEXT.md](CONTEXT.md)** — Architecture overview and development handoff
 
+## AI-Assisted Development & Experimentation
+**Sol Vector** is the result of hands-on experimentation with **Google Gemini** and testing the capabilities of generative AI across a complete software engineering and game development workflow. From the custom 3D wireframe/flat-shaded rendering engine, flight physics, campaign structure, and automated `pytest` suite, to the 1990s-inspired sci-fi illustrations (cover art, pilot portraits, intro slides, and mission briefings) and technical documentation, Gemini was used extensively as an interactive development partner under human direction, testing, and curation. Tactical radio voice clips were generated offline using `edge-tts` and processed with `scipy`.
+
 ## License
-MIT License — Copyright (c) 2026 Tomo Popović. Developed in collaboration with Google Gemini.
+MIT License — Copyright (c) 2026 Tomo Popović.
