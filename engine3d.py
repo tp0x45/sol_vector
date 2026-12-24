@@ -346,3 +346,49 @@ def create_frigate_mesh(scale=48.0) -> WireframeMesh:
         [7, 8, 10, 9],
     ]
     return WireframeMesh(verts, faces)
+
+
+def shade_face_color(base_color: tuple[int, int, int], world_normal: np.ndarray, light_dir: np.ndarray) -> tuple[int, int, int]:
+    """Compute flat-shaded polygon color from face normal and directional solar light."""
+    intensity = 0.24 + 0.76 * max(0.0, float(np.dot(world_normal, light_dir)))
+    return (
+        min(255, int(base_color[0] * intensity)),
+        min(255, int(base_color[1] * intensity)),
+        min(255, int(base_color[2] * intensity)),
+    )
+
+
+def create_planet_mesh(radius=1800.0, lat_steps=6, lon_steps=12) -> WireframeMesh:
+    """Create a low-poly UV sphere mesh for distant background planets and moons."""
+    verts = [[0.0, radius, 0.0]]  # 0: north pole
+    for i in range(1, lat_steps):
+        phi = math.pi * i / lat_steps
+        y = radius * math.cos(phi)
+        r_ring = radius * math.sin(phi)
+        for j in range(lon_steps):
+            theta = 2.0 * math.pi * j / lon_steps
+            verts.append([r_ring * math.cos(theta), y, r_ring * math.sin(theta)])
+    verts.append([0.0, -radius, 0.0])  # last: south pole
+    south_idx = len(verts) - 1
+
+    faces = []
+    # Top cap
+    for j in range(lon_steps):
+        nxt = (j + 1) % lon_steps
+        faces.append([0, 1 + nxt, 1 + j])
+
+    # Middle bands
+    for i in range(lat_steps - 2):
+        ring_a = 1 + i * lon_steps
+        ring_b = 1 + (i + 1) * lon_steps
+        for j in range(lon_steps):
+            nxt = (j + 1) % lon_steps
+            faces.append([ring_a + j, ring_a + nxt, ring_b + nxt, ring_b + j])
+
+    # Bottom cap
+    last_ring = 1 + (lat_steps - 2) * lon_steps
+    for j in range(lon_steps):
+        nxt = (j + 1) % lon_steps
+        faces.append([south_idx, last_ring + j, last_ring + nxt])
+
+    return WireframeMesh(verts, faces)

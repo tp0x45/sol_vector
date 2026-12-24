@@ -2,6 +2,12 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
+## [v0.7.5] - 2026-12-24
+### Added
+- **Dual 3D Render Mode (`F5`):** Live toggle between **Classic Wireframe** and **Solid Flat-Shaded 3D** (painter's algorithm + directional solar lighting via `shade_face_color`).
+- **Sector Background Planets & Moons (`planets.py`):** Distant rotating 3D celestial bodies in every sector (Luna, Mars, 433 Eros, 1 Ceres, 4 Vesta, and Jupiter above Ganymede & Europa).
+- **Expanded Unit Tests:** Added tests for `create_planet_mesh`, `shade_face_color`, and `BackgroundPlanet` (`23` passing tests total).
+
 ## [v0.7.0] - 2026-12-24
 ### Added
 - **Stylized Startup / Title Screen (`hud.py`):** Retro vector emblem, subtle scanline bezel, live rotating 3D Corvette hologram, and `[I]` Intro Briefing launch option.

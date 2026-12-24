@@ -13,6 +13,8 @@ from engine3d import (
     create_hauler_mesh,
     create_corvette_mesh,
     create_frigate_mesh,
+    create_planet_mesh,
+    shade_face_color,
 )
 from entities import (
     PlayerShip,
@@ -29,6 +31,7 @@ from entities import (
 from upgrades import compute_ship_stats, get_next_upgrade_cost, MAX_UPGRADE_LEVEL
 from missions import MissionManager, CAMPAIGN_MISSIONS
 from intro import IntroSequence, INTRO_SLIDES
+from planets import BackgroundPlanet, SECTOR_CELESTIALS
 from trade import buy_commodity, sell_commodity, get_sector_prices, total_cargo_tons
 from save_system import save_game, load_game, delete_save
 import config
@@ -354,3 +357,23 @@ def test_countermeasure_flare_decoy_and_lifetime():
     assert torp.alive is True
     flare.update(4.5)
     assert flare.alive is False
+
+
+def test_flat_shading_lighting_response():
+    light = normalize(np.array([0.0, 0.0, 1.0]))
+    lit = shade_face_color((100, 200, 100), np.array([0.0, 0.0, 1.0]), light)
+    dark = shade_face_color((100, 200, 100), np.array([0.0, 0.0, -1.0]), light)
+    assert lit == (100, 200, 100)
+    assert dark[0] < lit[0] and dark[1] < lit[1] and dark[2] < lit[2]
+
+
+def test_planet_mesh_and_sector_celestials():
+    m = create_planet_mesh(radius=1000.0, lat_steps=6, lon_steps=12)
+    assert len(m.vertices) > 50
+    assert len(m.faces) == len(m.face_normals)
+    for sid in ("LUNA", "MARS", "EROS", "CERES", "VESTA", "GANYMEDE", "EUROPA"):
+        assert sid in SECTOR_CELESTIALS
+        p = BackgroundPlanet(sid)
+        old_fwd = p.orient.forward.copy()
+        p.update(1.0)
+        assert not np.allclose(p.orient.forward, old_fwd)

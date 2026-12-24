@@ -10,6 +10,7 @@ from engine3d import (
     clip_segment_near,
     normalize,
     compute_depth_color,
+    shade_face_color,
     create_coriolis_station_mesh,
     create_corvette_mesh,
     create_hauler_mesh,
@@ -88,13 +89,64 @@ def _draw_corner_brackets(surface, rect: pygame.Rect, color, length=16, thicknes
     pygame.draw.line(surface, color, (r, b), (r, b - length), thickness)
 
 
-def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, focal_length, shake=(0, 0)):
+_SUN_DIR_NORM = normalize(np.array(config.SUN_DIR, dtype=np.float64))
+
+
+def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, focal_length, shake=(0, 0), solid_mode=False):
     world_verts = [entity.pos + entity.orient.local_to_world(v) for v in entity.mesh.vertices]
     local_verts = [cam_orient.world_to_local(wv - cam_pos) for wv in world_verts]
 
     dist = float(np.linalg.norm(entity.pos - cam_pos))
-    color = config.HUD_WHITE if entity.hit_flash > 0.0 else compute_depth_color(entity.color, dist)
+    is_planet = (getattr(entity, "kind", "") == "planet")
+    if entity.hit_flash > 0.0:
+        base_color = config.HUD_WHITE
+    elif is_planet:
+        base_color = entity.color
+    else:
+        base_color = compute_depth_color(entity.color, dist)
     sx_off, sy_off = shake
+
+    if solid_mode and not entity.mesh.double_sided:
+        # Flat-shaded painter's algorithm pass (Frontier: Elite II style)
+        poly_queue = []
+        for idx, face in enumerate(entity.mesh.faces):
+            world_normal = entity.orient.local_to_world(entity.mesh.face_normals[idx])
+            to_cam = cam_pos - world_verts[face[0]]
+            if np.dot(world_normal, to_cam) <= 0:
+                continue
+
+            pts_2d = []
+            z_sum = 0.0
+            valid = True
+            for vi in face:
+                lv = local_verts[vi]
+                if lv[2] < config.NEAR_CLIP:
+                    valid = False
+                    break
+                proj = project_local_point(lv, width, height, focal_length, near_clip=config.NEAR_CLIP)
+                if proj is None:
+                    valid = False
+                    break
+                pts_2d.append((proj[0] + sx_off, proj[1] + sy_off))
+                z_sum += proj[2]
+
+            if not valid or len(pts_2d) < 3:
+                continue
+            avg_z = z_sum / len(pts_2d)
+            fill_col = shade_face_color(base_color, world_normal, _SUN_DIR_NORM)
+            edge_col = (
+                min(255, int(fill_col[0] * 1.25)),
+                min(255, int(fill_col[1] * 1.25)),
+                min(255, int(fill_col[2] * 1.25)),
+            )
+            poly_queue.append((avg_z, pts_2d, fill_col, edge_col))
+
+        poly_queue.sort(key=lambda item: item[0], reverse=True)
+        for _, pts_2d, fill_col, edge_col in poly_queue:
+            pygame.draw.polygon(surface, fill_col, pts_2d)
+            if not is_planet:
+                pygame.draw.polygon(surface, edge_col, pts_2d, 1)
+        return
 
     drawn_edges = set()
     for idx, face in enumerate(entity.mesh.faces):
@@ -126,7 +178,7 @@ def draw_wireframe_entity(surface, cam_pos, cam_orient, entity, width, height, f
                 continue
 
             pygame.draw.line(
-                surface, color,
+                surface, base_color,
                 (pa[0] + sx_off, pa[1] + sy_off),
                 (pb[0] + sx_off, pb[1] + sy_off),
                 1,
@@ -180,7 +232,7 @@ def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_lengt
             pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
-def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0):
+def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False):
     cx, cy = width // 2, height // 2
     box_w = min(700, width - 48)
     box_h = 410
@@ -221,7 +273,7 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
         ("[I] WATCH INTRO & JUMP BRIEFING", config.HUD_CYAN, small_font),
         ("[N] NEW CAREER (PLAYS INTRO)", config.HUD_AMBER if has_save else config.HUD_PRIMARY, small_font),
         (f"[F4] MOUSE Y-AXIS: {inv_lbl}", config.HUD_PRIMARY, small_font),
-        (f"[F11] RESOLUTION: {width}x{height}", config.HUD_PRIMARY, small_font),
+        (f"[F5] RENDER: {'SOLID 3D' if solid_mode else 'WIREFRAME'}  |  [F11] {width}x{height}", config.HUD_PRIMARY, small_font),
         ("[ESC] QUIT SIMULATION", config.HUD_DIM, small_font),
     ]
     y = by + 152
@@ -377,7 +429,7 @@ def draw_hud(
     width, height, focal_length, msg_banner="", hit_marker_timer=0.0,
     comms_msg="", active_mission=None, mission_progress=0, mission_failed=False,
     mouse_flight=False, mouse_invert_y=False, hit_flash_timer=0.0,
-    missile_warning_dist=None,
+    missile_warning_dist=None, solid_mode=False,
 ):
     cx, cy = width // 2, height // 2
 
@@ -509,7 +561,7 @@ def draw_hud(
 
     help_lines = [
         "[F1] HELP   [G] SOL MAP",
-        "[F3] MOUSE  [V] FLARES",
+        "[F3] MOUSE  [F5] 3D MODE",
         "[N] NAV  [C] AUTO  [X] MATCH",
         "[T] TGT [SPC] FIRE [M] TORP",
     ]
@@ -657,7 +709,7 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("WEAPONS & DEFENSE (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
         ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY, small_font),
         ("  [M / KP. / RMB] : Guided Torpedo   [V] : Countermeasure Flares", config.HUD_PRIMARY, small_font),
-        ("  [X] : Match Speed   [SHIFT] : Fine-Aim   [F11] : Res   [ESC] : Quit", config.HUD_PRIMARY, small_font),
+        ("  [F5] : Wireframe / Solid 3D   [X] : Match Spd   [F11] : Res   [ESC] : Quit", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
         ("PRESS [F1] TO RESUME FLIGHT", config.HUD_WHITE, font),
     ]

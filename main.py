@@ -28,6 +28,7 @@ from upgrades import UPGRADE_CATALOG
 from trade import COMMODITIES, buy_commodity, sell_commodity
 from missions import MissionManager
 from intro import IntroSequence
+from planets import BackgroundPlanet
 from save_system import save_game, load_game, delete_save
 from hud import (
     draw_starfield,
@@ -65,6 +66,7 @@ class Game:
         self.show_map = False
         self.mouse_flight = False
         self.mouse_invert_y = False
+        self.solid_mode = False
         self.status_msg = ""
         self.status_timer = 0.0
         self.comms_msg = ""
@@ -190,6 +192,7 @@ class Game:
 
         self.sector_id = sector_id
         self.sector_info = SECTORS[sector_id]
+        self.planet = BackgroundPlanet(sector_id)
         self.station = CoriolisStation(self.sector_info["station"], pos=(0.0, 0.0, 950.0))
         self.entities = [self.station]
         self.projectiles = []
@@ -462,6 +465,11 @@ class Game:
                     if event.key == pygame.K_F11:
                         self.cycle_resolution()
                         continue
+                    if event.key == pygame.K_F5:
+                        self.solid_mode = not self.solid_mode
+                        self.set_status('RENDER MODE: SOLID FLAT-SHADED 3D' if self.solid_mode else 'RENDER MODE: CLASSIC WIREFRAME', 2.0)
+                        self.sfx.play('ui')
+                        continue
                     if event.key == pygame.K_F4:
                         self.mouse_invert_y = not self.mouse_invert_y
                         mode = "INVERTED (FLIGHT SIM)" if self.mouse_invert_y else "CURSOR-FOLLOW (INTUITIVE)"
@@ -547,11 +555,13 @@ class Game:
                             self.fire_torpedo()
 
             if self.in_title or self.in_intro:
+                self.planet.update(dt)
                 self.station.update(dt)
                 if self.in_intro:
                     self.intro_seq.update(dt)
                 self.sfx.update_engine_hum(0.0, False, active=False)
             elif self.player.docked:
+                self.planet.update(dt)
                 self.station.update(dt)
                 self.sfx.update_engine_hum(0.0, False, active=False)
             else:
@@ -656,6 +666,8 @@ class Game:
         else:
             self.player.lock_progress = 0.0
             self.player.was_locked = False
+
+        self.planet.update(dt)
 
         for ent in self.entities:
             if not ent.alive:
@@ -824,6 +836,12 @@ class Game:
 
         draw_starfield(self.screen, self.star_dirs, self.player.orient, self.width, self.height, self.focal_length)
 
+        draw_wireframe_entity(
+            self.screen, self.player.pos, self.player.orient,
+            self.planet, self.width, self.height, self.focal_length,
+            shake=shake, solid_mode=self.solid_mode,
+        )
+
         visible = sorted(
             [e for e in self.entities if e.alive],
             key=lambda e: np.linalg.norm(e.pos - self.player.pos),
@@ -833,6 +851,7 @@ class Game:
             draw_wireframe_entity(
                 self.screen, self.player.pos, self.player.orient,
                 ent, self.width, self.height, self.focal_length, shake=shake,
+                solid_mode=self.solid_mode,
             )
 
         if self.in_title:
@@ -842,6 +861,7 @@ class Game:
                 width=self.width, height=self.height,
                 mouse_invert_y=self.mouse_invert_y,
                 anim_time=self.anim_time,
+                solid_mode=self.solid_mode,
             )
             pygame.display.flip()
             return
@@ -851,6 +871,7 @@ class Game:
                 self.screen, self.font, self.small_font,
                 self.intro_seq, self.width, self.height,
                 anim_time=self.anim_time,
+                solid_mode=self.solid_mode,
             )
             pygame.display.flip()
             return
@@ -883,6 +904,7 @@ class Game:
             mouse_invert_y=self.mouse_invert_y,
             hit_flash_timer=self.hit_flash_timer,
             missile_warning_dist=self._get_missile_warning_dist(),
+            solid_mode=self.solid_mode,
         )
 
         if self.paused:

@@ -89,4 +89,5 @@ By **2482 AD**, the Solar Confederation spans `5.20 AU`—from Earth's orbit to 
 | **Lasers / Torpedo / Flares** | `Space` / `M` / `V` | `KP 0` / `KP .` / LMB / RMB | Fire lasers / guided torpedo / decoy flares |
 | **Targets / Nav / Auto / Jump** | `T` / `N` / `C` / `J` | — | Cycle targets, nav waypoints, autopilot, transit jump |
 | **Station Tabs** | `Tab` / `Left` / `Right` | — | Switch Services / Outfitting / Market / Missions |
+| **Render Mode** | `F5` | — | Toggle Classic Wireframe vs Solid Flat-Shaded 3D |
 | **Display / Drill / Quit** | `F11` / `P` / `Esc` | — | Cycle resolution / Spawn wave / Quit |
