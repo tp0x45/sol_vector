@@ -47,6 +47,7 @@ from hud import (
     draw_intro_overlay,
     draw_transit_overlay,
     draw_pilot_creator_overlay,
+    draw_victory_overlay,
 )
 
 
@@ -76,6 +77,7 @@ class Game:
         self.anim_time = 0.0
         self.paused = False
         self.show_map = False
+        self.show_victory = False
         self.mouse_flight = False
         self.mouse_invert_y = self.user_settings["mouse_invert_y"]
         self.solid_mode = self.user_settings["solid_mode"]
@@ -482,9 +484,12 @@ class Game:
         else:
             if key in (pygame.K_1, pygame.K_KP1):
                 if self.missions.get_active_mission():
+                    claimed_id = self.missions.get_active_mission().get('id')
                     ok, msg = self.missions.claim_reward(p)
                     if ok:
                         self._check_rank_promotion()
+                        if claimed_id == 'ACT4_EUROPA':
+                            self.show_victory = True
                 else:
                     ok, msg = self.missions.accept_next_mission()
                     if ok:
@@ -547,6 +552,12 @@ class Game:
                         mode = "INVERTED (FLIGHT SIM)" if self.mouse_invert_y else "CURSOR-FOLLOW (INTUITIVE)"
                         self.set_status(f"MOUSE Y-AXIS: {mode}", 2.2)
                         self.sfx.play("ui")
+                        continue
+
+                    if self.show_victory:
+                        if event.key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE, pygame.K_ESCAPE):
+                            self.show_victory = False
+                            self.sfx.play('ui')
                         continue
 
                     if self.in_intro:
@@ -644,6 +655,11 @@ class Game:
                         elif event.key == pygame.K_c:
                             if self.player.target and self.player.target.alive:
                                 self.player.autopilot = not self.player.autopilot
+                                state = f"ENGAGED -> {self.player.target.name.upper()}" if self.player.autopilot else "DISENGAGED"
+                                self.set_status(f"NAV AUTOPILOT: {state}", 1.8)
+                                self.sfx.play("ui")
+                            else:
+                                self.set_status("NAV AUTOPILOT: SELECT A TARGET [N] OR [T] FIRST", 1.8)
                                 self.sfx.play("ui")
                         elif event.key == pygame.K_x:
                             if self.player.match_target_speed():
@@ -727,7 +743,7 @@ class Game:
         pitch_in = (1.0 if pitch_up else 0.0) - (1.0 if pitch_dn else 0.0)
         yaw_in = (1.0 if yaw_r else 0.0) - (1.0 if yaw_l else 0.0)
 
-        if self.mouse_flight:
+        if self.mouse_flight and not self.player.autopilot:
             mx, my = pygame.mouse.get_pos()
             dx_norm = (mx - self.width * 0.5) / (self.width * 0.35)
             dy_norm = (my - self.height * 0.5) / (self.height * 0.35)
@@ -1051,6 +1067,12 @@ class Game:
                 SECTORS, self.sector_id, self.player,
                 self.missions.get_active_mission(),
                 self.width, self.height,
+            )
+        elif self.show_victory:
+            draw_victory_overlay(
+                self.screen, self.font, self.small_font,
+                self.player, self.get_rank_info(), self.missions,
+                self.width, self.height, assets=self.assets,
             )
         elif self.player.docked:
             draw_docked_overlay(
