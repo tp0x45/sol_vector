@@ -42,6 +42,7 @@ from hud import (
     draw_solar_map_overlay,
     draw_title_screen,
     draw_intro_overlay,
+    draw_transit_overlay,
 )
 
 
@@ -67,6 +68,9 @@ class Game:
         self.mouse_flight = False
         self.mouse_invert_y = False
         self.solid_mode = False
+        self.transit_timer = 0.0
+        self.transit_dest_id = None
+        self.transit_dest_name = ''
         self.status_msg = ""
         self.status_timer = 0.0
         self.comms_msg = ""
@@ -297,8 +301,9 @@ class Game:
 
         self.player.fuel -= tgt.fuel_cost
         self.sfx.play("jump")
-        self.load_sector(tgt.dest_id, initial=False)
-        save_game(self.player, self.sector_id, self.missions)
+        self.transit_timer = config.TRANSIT_ANIM_DURATION
+        self.transit_dest_id = tgt.dest_id
+        self.transit_dest_name = SECTORS[tgt.dest_id]["name"]
 
     def handle_docked_key(self, key):
         p = self.player
@@ -470,6 +475,11 @@ class Game:
                         self.set_status('RENDER MODE: SOLID FLAT-SHADED 3D' if self.solid_mode else 'RENDER MODE: CLASSIC WIREFRAME', 2.0)
                         self.sfx.play('ui')
                         continue
+                    if event.key == pygame.K_F6:
+                        mode = self.sfx.cycle_mode()
+                        self.set_status(f'AUDIO MODE: {mode}', 1.8)
+                        self.sfx.play('ui')
+                        continue
                     if event.key == pygame.K_F4:
                         self.mouse_invert_y = not self.mouse_invert_y
                         mode = "INVERTED (FLIGHT SIM)" if self.mouse_invert_y else "CURSOR-FOLLOW (INTUITIVE)"
@@ -554,7 +564,15 @@ class Game:
                         elif event.key in (pygame.K_m, pygame.K_KP_PERIOD) and self.player.torpedoes > 0:
                             self.fire_torpedo()
 
-            if self.in_title or self.in_intro:
+            if self.transit_timer > 0.0:
+                self.transit_timer = max(0.0, self.transit_timer - dt)
+                self.sfx.update_engine_hum(0.0, False, active=False)
+                if self.transit_timer == 0.0 and self.transit_dest_id:
+                    dest = self.transit_dest_id
+                    self.transit_dest_id = None
+                    self.load_sector(dest, initial=False)
+                    save_game(self.player, self.sector_id, self.missions)
+            elif self.in_title or self.in_intro:
                 self.planet.update(dt)
                 self.station.update(dt)
                 if self.in_intro:
@@ -834,6 +852,12 @@ class Game:
             amp = 3
             shake = (int(math.sin(self.anim_time * 95.0) * amp), int(math.cos(self.anim_time * 110.0) * amp))
 
+        if self.transit_timer > 0.0:
+            prog = 1.0 - (self.transit_timer / config.TRANSIT_ANIM_DURATION)
+            draw_transit_overlay(self.screen, self.font, self.small_font, self.transit_dest_name, prog, self.width, self.height)
+            pygame.display.flip()
+            return
+
         draw_starfield(self.screen, self.star_dirs, self.player.orient, self.width, self.height, self.focal_length)
 
         draw_wireframe_entity(
@@ -862,6 +886,7 @@ class Game:
                 mouse_invert_y=self.mouse_invert_y,
                 anim_time=self.anim_time,
                 solid_mode=self.solid_mode,
+                audio_mode=self.sfx.mode,
             )
             pygame.display.flip()
             return
@@ -872,6 +897,7 @@ class Game:
                 self.intro_seq, self.width, self.height,
                 anim_time=self.anim_time,
                 solid_mode=self.solid_mode,
+                audio_mode=self.sfx.mode,
             )
             pygame.display.flip()
             return

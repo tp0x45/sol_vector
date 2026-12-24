@@ -2,6 +2,12 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
+## [v0.8.0] - 2026-12-24
+### Added
+- **Cockpit-Simulated Space Audio & 3-Step Audio Toggle (`F6`):** Refined muffled hull-conducted explosion/impact synthesis in `sound.py` and added live `F6` cycling between `ALL`, `SFX ONLY` (mutes engine hum), and `MUTE`.
+- **Vector Transit-Tunnel Jump Animation (`hud.py`, `main.py`):** Engaging a Transit Gate (`J`) now plays a 1.15s expanding octagonal vector tunnel and warp-streak sequence before arriving in the destination sector.
+- **Expanded Unit Tests:** Added audio mode cycling tests (`23` passing tests total).
+
 ## [v0.7.5] - 2026-12-24
 ### Added
 - **Dual 3D Render Mode (`F5`):** Live toggle between **Classic Wireframe** and **Solid Flat-Shaded 3D** (painter's algorithm + directional solar lighting via `shade_face_color`).

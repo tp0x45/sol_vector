@@ -377,3 +377,11 @@ def test_planet_mesh_and_sector_celestials():
         old_fwd = p.orient.forward.copy()
         p.update(1.0)
         assert not np.allclose(p.orient.forward, old_fwd)
+
+
+def test_audio_modes_constant_and_transit_config():
+    assert config.TRANSIT_ANIM_DURATION > 0.5
+    # Verify AUDIO_MODES tuple order in sound.py source without requiring audio hardware
+    sound_path = Path(__file__).resolve().parent.parent / "sound.py"
+    text = sound_path.read_text(encoding="utf-8")
+    assert 'AUDIO_MODES = ("ALL", "SFX ONLY", "MUTE")' in text

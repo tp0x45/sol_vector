@@ -232,7 +232,7 @@ def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_lengt
             pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
-def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False):
+def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL'):
     cx, cy = width // 2, height // 2
     box_w = min(700, width - 48)
     box_h = 410
@@ -272,7 +272,7 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
         (launch_lbl, config.HUD_WHITE, font),
         ("[I] WATCH INTRO & JUMP BRIEFING", config.HUD_CYAN, small_font),
         ("[N] NEW CAREER (PLAYS INTRO)", config.HUD_AMBER if has_save else config.HUD_PRIMARY, small_font),
-        (f"[F4] MOUSE Y-AXIS: {inv_lbl}", config.HUD_PRIMARY, small_font),
+        (f"[F4] MOUSE Y: {inv_lbl}  |  [F6] AUDIO: {audio_mode}", config.HUD_PRIMARY, small_font),
         (f"[F5] RENDER: {'SOLID 3D' if solid_mode else 'WIREFRAME'}  |  [F11] {width}x{height}", config.HUD_PRIMARY, small_font),
         ("[ESC] QUIT SIMULATION", config.HUD_DIM, small_font),
     ]
@@ -715,7 +715,7 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("WEAPONS & DEFENSE (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
         ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY, small_font),
         ("  [M / KP. / RMB] : Guided Torpedo   [V] : Countermeasure Flares", config.HUD_PRIMARY, small_font),
-        ("  [F5] : Wireframe / Solid 3D   [X] : Match Spd   [F11] : Res   [ESC] : Quit", config.HUD_PRIMARY, small_font),
+        ("  [F5] : 3D Mode   [F6] : Audio (ALL/SFX/MUTE)   [F11] : Res   [ESC] : Quit", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
         ("PRESS [F1] TO RESUME FLIGHT", config.HUD_WHITE, font),
     ]
@@ -893,3 +893,43 @@ def draw_docked_overlay(
     pygame.draw.line(surface, config.HUD_DIM, (bx + 18, by + box_h - 42), (bx + box_w - 18, by + box_h - 42), 1)
     launch_surf = font.render("[ENTER] LAUNCH BACK INTO ORBIT", True, config.HUD_CYAN)
     surface.blit(launch_surf, (bx + 22, by + box_h - 32))
+
+
+def draw_transit_overlay(surface, font, small_font, dest_name: str, progress: float, width: int, height: int):
+    """Render a crisp retro vector octagonal transit tunnel during sector jumps."""
+    cx, cy = width // 2, height // 2
+    max_r = int(math.hypot(cx, cy))
+    p = float(np.clip(progress, 0.0, 1.0))
+
+    # Expanding concentric octagonal rings
+    num_rings = 9
+    for i in range(num_rings):
+        phase = (i / num_rings + p * 2.6) % 1.0
+        r = max(12.0, (phase * phase) * max_r)
+        fade = 0.25 + 0.75 * phase
+        col = (
+            int(config.HUD_CYAN[0] * fade),
+            int(config.HUD_CYAN[1] * fade),
+            int(config.HUD_CYAN[2] * fade),
+        )
+        pts = []
+        rot = phase * 0.35
+        for k in range(8):
+            ang = rot + k * (math.pi / 4.0)
+            pts.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r))
+        pygame.draw.polygon(surface, col, pts, 2 if phase > 0.55 else 1)
+
+    # Radial warp streaks
+    for k in range(24):
+        ang = k * (2.0 * math.pi / 24.0)
+        r0 = 36.0 + ((k * 37) % 90)
+        r1 = r0 + 80.0 + 260.0 * p
+        x0, y0 = cx + math.cos(ang) * r0, cy + math.sin(ang) * r0
+        x1, y1 = cx + math.cos(ang) * r1, cy + math.sin(ang) * r1
+        pygame.draw.line(surface, config.HUD_WHITE, (x0, y0), (x1, y1), 1)
+
+    # Center transit telemetry banner
+    title = font.render(f"HELIOS TRANSIT DRIVE ENGAGED", True, config.HUD_WHITE)
+    sub = small_font.render(f"DESTINATION: {dest_name.upper()}   //   {int(p * 100):02d}%", True, config.HUD_AMBER)
+    surface.blit(title, (cx - title.get_width() // 2, cy - 24))
+    surface.blit(sub, (cx - sub.get_width() // 2, cy + 8))
