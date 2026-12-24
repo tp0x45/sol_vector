@@ -37,6 +37,7 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 
 ## Quick Start
 
+### Linux / macOS
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -44,25 +45,52 @@ pip install -r requirements.txt
 python main.py
 ```
 
+### Windows (PowerShell or Command Prompt)
+Requires **Python 3.10+** (check **"Add Python to PATH"** during installation).
+```powershell
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+*(In PowerShell, if script execution is restricted, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once or use Command Prompt `cmd`.)*
+
 ### Regenerating Tactical Radio Voice Clips (Optional)
 ```bash
 pip install edge-tts scipy
 python tools/generate_voices.py
 ```
+*(Requires `ffmpeg` on `PATH` if regenerating clips; pre-generated clips in `assets/voice/` work offline out of the box.)*
 
 ## Running Tests
 
+**Linux / macOS:**
 ```bash
 source .venv/bin/activate
 PYTHONPATH=. pytest -v
 ```
 
-## Building Standalone Binary & Linux Desktop Launcher
+**Windows (PowerShell):**
+```powershell
+.venv\Scripts\activate
+$env:PYTHONPATH="."
+pytest -v
+```
 
+## Building Standalone Executable
+
+### Linux (Standalone Binary & Desktop Launcher)
 ```bash
 ./build.sh
 ./install_desktop.sh
 ```
+
+### Windows (Standalone `.exe`)
+Run the included Windows build script (or build directly with PyInstaller using `;` for `--add-data`):
+```bat
+build.bat
+```
+Output executable: `dist\sol_vector.exe`.
 
 ## Documentation
 * **[MANUAL.md](MANUAL.md)** — Illustrated Pilot's Field Manual (2482 AD Lore, Pilot Roster, Campaign Dossier, Vessel Chart, Astronomical Map & Command Reference)
