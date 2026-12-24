@@ -225,13 +225,19 @@ class PlayerShip:
         if tgt.kind == "station":
             rel = self.pos - tgt.pos
             local_rel = tgt.orient.world_to_local(rel)
-            if local_rel[2] < 120.0:
+            lateral = math.hypot(local_rel[0], local_rel[1])
+            if local_rel[2] < 180.0:
+                # Fly cleanly around the station hull to the front docking corridor
                 side = normalize(np.array([local_rel[0], local_rel[1], 0.0]))
                 if np.linalg.norm(side) < 0.1:
                     side = np.array([1.0, 0.0, 0.0])
-                aim_pt = tgt.pos + tgt.orient.local_to_world(side * 420.0 + np.array([0.0, 0.0, 380.0]))
+                aim_pt = tgt.pos + tgt.orient.local_to_world(side * 420.0 + np.array([0.0, 0.0, 460.0]))
+            elif lateral > 85.0 and local_rel[2] < 420.0:
+                # Line up with the central mail-slot axis before final approach
+                aim_pt = tgt.pos + tgt.orient.forward * 440.0
             else:
-                aim_pt = tgt.pos + tgt.orient.forward * 220.0
+                # Final approach straight into the docking bay slot (120..310m zone)
+                aim_pt = tgt.pos + tgt.orient.forward * 155.0
         else:
             aim_pt = tgt.pos
 
@@ -240,18 +246,32 @@ class PlayerShip:
         desired_dir = normalize(to_aim)
 
         local = self.orient.world_to_local(desired_dir)
-        turn = 1.35 * dt
-        if abs(local[0]) > 0.01:
-            self.orient.yaw(math.copysign(min(abs(local[0]), turn), local[0]))
-        if abs(local[1]) > 0.01:
-            self.orient.pitch(math.copysign(min(abs(local[1]), turn), local[1]))
+        turn = 1.65 * dt
 
-        if dist > 900.0:
-            self.throttle = 0.85
-        elif dist > 350.0:
-            self.throttle = 0.35
+        # Note: positive yaw turns RIGHT (+x), negative pitch turns UP (+y)
+        if local[2] < 0.0:
+            # Target is behind us: turn decisively
+            yaw_sign = 1.0 if local[0] >= 0.0 else -1.0
+            self.orient.yaw(yaw_sign * turn)
+            if abs(local[1]) > 0.02:
+                self.orient.pitch(-math.copysign(min(abs(local[1]), turn), local[1]))
         else:
-            self.throttle = min(0.16, 70.0 / self.max_speed)
+            yaw_err = math.atan2(local[0], max(1e-4, local[2]))
+            pitch_err = math.atan2(local[1], max(1e-4, math.hypot(local[0], local[2])))
+            if abs(yaw_err) > 0.008:
+                self.orient.yaw(math.copysign(min(abs(yaw_err), turn), yaw_err))
+            if abs(pitch_err) > 0.008:
+                self.orient.pitch(-math.copysign(min(abs(pitch_err), turn), pitch_err))
+
+        # Slow down while turning around so we don't drift away from the target
+        if local[2] < 0.25:
+            self.throttle = 0.08
+        elif dist > 900.0:
+            self.throttle = 0.85
+        elif dist > 380.0:
+            self.throttle = 0.40
+        else:
+            self.throttle = min(0.16, 65.0 / self.max_speed)
 
     def apply_damage(self, amount: float):
         if self.shield > 0:

@@ -19,6 +19,7 @@ from engine3d import (
 from entities import (
     PlayerShip,
     CoriolisStation,
+    JumpBuoy,
     EnemyRaider,
     EnemyGunship,
     SyndicateFrigate,
@@ -484,3 +485,39 @@ def test_intro_and_mission_art_files_exist():
         assert (assets_root / rel).is_file()
     for rel in set(MISSION_ART.values()):
         assert (assets_root / rel).is_file()
+
+
+def test_autopilot_flies_toward_jump_gate_even_from_behind():
+    player = PlayerShip()
+    player.pos = np.array([0.0, 0.0, 0.0])
+    # Place gate behind and above the player
+    gate = JumpBuoy("VESTA", "Vesta", 20, pos=(400.0, 500.0, -1200.0))
+    player.target = gate
+    player.autopilot = True
+    start_dist = float(np.linalg.norm(gate.pos - player.pos))
+
+    neutral_ctrl = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0, "throttle_delta": 0.0, "afterburner": False, "fine_aim": False}
+    for _ in range(180):
+        player.update(0.05, neutral_ctrl)
+
+    end_dist = float(np.linalg.norm(gate.pos - player.pos))
+    assert end_dist < start_dist * 0.45
+
+
+def test_autopilot_approaches_and_docks_at_station():
+    station = CoriolisStation("Ceres Hub", pos=(0.0, 0.0, 950.0))
+    player = PlayerShip()
+    player.pos = np.array([300.0, 260.0, -400.0])
+    player.target = station
+    player.autopilot = True
+
+    neutral_ctrl = {"pitch": 0.0, "roll": 0.0, "yaw": 0.0, "throttle_delta": 0.0, "afterburner": False, "fine_aim": False}
+    docked = False
+    for _ in range(450):
+        player.update(0.05, neutral_ctrl)
+        ok, _ = station.check_docking(player)
+        if ok:
+            docked = True
+            break
+
+    assert docked is True

@@ -1,5 +1,5 @@
 # config.py
-VERSION = "0.8.3"
+VERSION = "0.8.4"
 ERA_YEAR = "2482 AD"
 
 RESOLUTIONS = [

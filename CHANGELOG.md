@@ -2,6 +2,15 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
+## [v0.8.4] - 2026-12-24
+### Fixed
+- **Nav-Computer Auto-Pilot (`[C]`, `entities.py`):** Fixed inverted vertical pitch sign and added decisive turn-around logic when a target is behind the ship, plus clean mail-slot alignment so `[C]` reliably flies toward and docks at Coriolis stations or approaches Transit Gates within `260 m`.
+- **Intro Briefing & Mission Tab Layout (`hud.py`):** Redesigned `[I]` Intro overlay to a top-bottom layout (large, unobstructed briefing artwork on top; word-wrapped text below) and added automatic pixel-width word-wrapping (`wrap_text`) in the `[ MISSIONS ]` tab so text never overlaps artwork.
+
+### Added
+- **Campaign Victory / Debrief Screen (`hud.py`, `main.py`):** Completing and claiming Act IV at Europa now displays a celebratory debrief screen with the pilot's portrait, callsign, final rank, combat kills, trades, and credits.
+- **Expanded Unit Tests:** Added simulated autopilot convergence tests for both `CoriolisStation` and `JumpBuoy` (`32` passing tests total).
+
 ## [v0.8.3] - 2026-12-24
 ### Added
 - **Illustrated Intro Slides (`assets/intro/`):** 4 dedicated 1990s-style painted sci-fi illustrations (Ceres Frontier, Space Dogfight, Coriolis Hangar Bay, Helios Transit Gate) rendered in the right-hand briefing frame during the Intro sequence.

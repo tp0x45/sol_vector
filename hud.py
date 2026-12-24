@@ -78,6 +78,26 @@ def draw_mesh_preview(surface, mesh_kind: str, rect: pygame.Rect, angle: float, 
                     pygame.draw.line(surface, color, (x1, y1), (x2, y2), 1)
 
 
+
+def wrap_text(text: str, font, max_width: int) -> list[str]:
+    """Word-wrap a string to fit within max_width pixels."""
+    if not text:
+        return [""]
+    words = text.split(" ")
+    lines = []
+    cur = ""
+    for w in words:
+        cand = f"{cur} {w}".strip() if cur else w
+        if font.size(cand)[0] <= max_width or not cur:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 def _draw_corner_brackets(surface, rect: pygame.Rect, color, length=16, thickness=2):
     l, t, r, b = rect.left, rect.top, rect.right, rect.bottom
     pygame.draw.line(surface, color, (l, t), (l + length, t), thickness)
@@ -312,11 +332,11 @@ def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim
         if bg is not None:
             surface.blit(bg, (0, 0))
     backdrop = pygame.Surface((width, height), pygame.SRCALPHA)
-    backdrop.fill((3, 8, 13, 210))
+    backdrop.fill((3, 8, 13, 215))
     surface.blit(backdrop, (0, 0))
 
-    box_w = min(760, width - 40)
-    box_h = min(470, height - 40)
+    box_w = min(820, width - 36)
+    box_h = min(640, height - 32)
     bx, by = cx - box_w // 2, cy - box_h // 2
     rect = pygame.Rect(bx, by, box_w, box_h)
 
@@ -328,40 +348,51 @@ def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim
 
     tag_surf = small_font.render(slide["tag"], True, config.HUD_AMBER)
     title_surf = font.render(slide["title"], True, config.HUD_WHITE)
-    surface.blit(tag_surf, (bx + 26, by + 20))
-    surface.blit(title_surf, (bx + 26, by + 44))
-    pygame.draw.line(surface, config.HUD_DIM, (bx + 22, by + 74), (bx + box_w - 22, by + 74), 1)
+    surface.blit(tag_surf, (bx + 24, by + 16))
+    surface.blit(title_surf, (bx + 24, by + 38))
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + 64), (bx + box_w - 20, by + 64), 1)
 
-    # Illustrated retro briefing panel on the right (falls back to 3D wireframe hologram)
+    # Top-centered large illustrated briefing artwork (zero text overlap!)
     mesh_color = getattr(config, slide.get("color_key", "HUD_CYAN"), config.HUD_CYAN)
-    art_w = 240 if width > 800 else 184
-    art_h = int(art_w * 0.75)
-    holo_rect = pygame.Rect(bx + box_w - art_w - 22, by + 92, art_w, art_h)
+    art_h = 225 if height >= 768 else 168
+    art_w = int(art_h * 4 / 3)
+    art_rect = pygame.Rect(cx - art_w // 2, by + 76, art_w, art_h)
     intro_art = assets.get_intro_art(intro_seq.index, (art_w, art_h)) if assets else None
     if intro_art is not None:
-        surface.blit(intro_art, holo_rect.topleft)
-        pygame.draw.rect(surface, mesh_color, holo_rect, 2)
+        surface.blit(intro_art, art_rect.topleft)
+        pygame.draw.rect(surface, mesh_color, art_rect, 2)
     else:
-        draw_mesh_preview(surface, slide.get("mesh_kind", "station"), holo_rect, anim_time * 0.75, mesh_color)
+        draw_mesh_preview(surface, slide.get("mesh_kind", "station"), art_rect, anim_time * 0.75, mesh_color)
 
-    # Reveal lines progressively for animated feel
-    lines = slide["lines"]
-    reveal_count = max(1, int(intro_seq.elapsed * 7.0) + 2)
-    y = by + 92
-    for i, line in enumerate(lines):
-        if i >= reveal_count:
+    # Bottom word-wrapped briefing text
+    text_top = art_rect.bottom + 14
+    text_bottom = by + box_h - 56
+    max_text_w = box_w - 52
+    wrapped = []
+    for raw_line in slide["lines"]:
+        if not raw_line.strip():
+            wrapped.append(("", config.HUD_PRIMARY))
+        else:
+            col = config.HUD_CYAN if raw_line.strip().startswith("STEP") else config.HUD_PRIMARY
+            for wl in wrap_text(raw_line, small_font, max_text_w):
+                wrapped.append((wl, col))
+
+    reveal_count = max(2, int(intro_seq.elapsed * 9.0) + 3)
+    line_h = 20 if height >= 768 else 17
+    y = text_top
+    for i, (line_txt, col) in enumerate(wrapped):
+        if i >= reveal_count or y + line_h > text_bottom:
             break
-        if line:
-            col = config.HUD_CYAN if line.strip().startswith("STEP") else config.HUD_PRIMARY
-            s = small_font.render(line, True, col)
+        if line_txt:
+            s = small_font.render(line_txt, True, col)
             surface.blit(s, (bx + 26, y))
-        y += 26
+        y += line_h if line_txt else int(line_h * 0.55)
 
     # Slide progress pips & navigation footer
-    pygame.draw.line(surface, config.HUD_DIM, (bx + 22, by + box_h - 52), (bx + box_w - 22, by + box_h - 52), 1)
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + box_h - 46), (bx + box_w - 20, by + box_h - 46), 1)
     for i in range(intro_seq.total_slides):
         px = bx + 28 + i * 24
-        py = by + box_h - 28
+        py = by + box_h - 24
         if i == intro_seq.index:
             pygame.draw.circle(surface, config.HUD_CYAN, (px, py), 5)
         else:
@@ -371,7 +402,7 @@ def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim
     if intro_seq.index == intro_seq.total_slides - 1:
         nav_txt = "[SPACE / ENTER] LAUNCH INTO COCKPIT   |   [LEFT] BACK"
     n_surf = small_font.render(nav_txt, True, config.HUD_WHITE)
-    surface.blit(n_surf, (bx + box_w - n_surf.get_width() - 24, by + box_h - 36))
+    surface.blit(n_surf, (bx + box_w - n_surf.get_width() - 22, by + box_h - 32))
 
 
 def draw_elite_radar(surface, player, entities, projectiles, width, height):
@@ -901,9 +932,11 @@ def draw_docked_overlay(
             meta = f"SECTOR: {active['sector']}  |  {status_txt}  |  {active['reward']} CR"
             surface.blit(small_font.render(meta, True, config.HUD_CYAN), (bx + 22, y))
             y += 26
+            left_max_w = art_rect.left - (bx + 22) - 14
             for line in active["briefing"]:
-                surface.blit(small_font.render(line[:54], True, config.HUD_PRIMARY), (bx + 22, y))
-                y += 21
+                for wl in wrap_text(line, small_font, left_max_w):
+                    surface.blit(small_font.render(wl, True, config.HUD_PRIMARY), (bx + 22, y))
+                    y += 19
             y += 14
             if failed:
                 surface.blit(small_font.render("[1] CLEAR FAILED CONTRACT FROM LOG", True, config.HUD_RED), (bx + 22, y))
@@ -917,9 +950,11 @@ def draw_docked_overlay(
                 y += 21
                 surface.blit(small_font.render(f"    SECTOR: {nxt['sector']}   |   REWARD: {nxt['reward']} CR", True, config.HUD_AMBER), (bx + 22, y))
                 y += 21
+                left_max_w = art_rect.left - (bx + 22) - 14
                 for line in nxt["briefing"][:2]:
-                    surface.blit(small_font.render(f"    {line[:48]}", True, config.HUD_PRIMARY), (bx + 22, y))
-                    y += 19
+                    for wl in wrap_text(line, small_font, left_max_w - 20):
+                        surface.blit(small_font.render(f"  {wl}", True, config.HUD_PRIMARY), (bx + 22, y))
+                        y += 18
                 y += 14
             else:
                 surface.blit(small_font.render("ALL 4 CAMPAIGN ACTS COMPLETED!", True, config.HUD_CYAN), (bx + 22, y))
@@ -930,9 +965,11 @@ def draw_docked_overlay(
                 y += 21
                 surface.blit(small_font.render(f"    REWARD: {side['reward']} CR", True, config.HUD_CYAN), (bx + 22, y))
                 y += 21
+                left_max_w = art_rect.left - (bx + 22) - 14
                 for line in side["briefing"][:2]:
-                    surface.blit(small_font.render(f"    {line[:48]}", True, config.HUD_PRIMARY), (bx + 22, y))
-                    y += 19
+                    for wl in wrap_text(line, small_font, left_max_w - 20):
+                        surface.blit(small_font.render(f"  {wl}", True, config.HUD_PRIMARY), (bx + 22, y))
+                        y += 18
 
     if dock_msg:
         m_surf = small_font.render(f"> {dock_msg}", True, config.HUD_AMBER)
@@ -1051,3 +1088,75 @@ def draw_pilot_creator_overlay(surface, font, small_font, selected_idx: int, nam
 
     hint = small_font.render("[ENTER] CONFIRM & LAUNCH   |   [ESC] BACK", True, config.HUD_PRIMARY)
     surface.blit(hint, (bx + 26, by + box_h - 36))
+
+
+def draw_victory_overlay(surface, font, small_font, player, rank_info, mission_mgr, width, height, assets=None):
+    cx, cy = width // 2, height // 2
+    if assets is not None:
+        bg = assets.get_title_backdrop(0, (width, height))
+        if bg is not None:
+            surface.blit(bg, (0, 0))
+    dim = pygame.Surface((width, height), pygame.SRCALPHA)
+    dim.fill((3, 10, 16, 210))
+    surface.blit(dim, (0, 0))
+
+    box_w = min(720, width - 40)
+    box_h = 440
+    bx, by = cx - box_w // 2, cy - box_h // 2
+    rect = pygame.Rect(bx, by, box_w, box_h)
+
+    panel = pygame.Surface((box_w, box_h), pygame.SRCALPHA)
+    panel.fill((6, 16, 24, 245))
+    surface.blit(panel, (bx, by))
+    pygame.draw.rect(surface, config.HUD_DIM, rect, 1)
+    _draw_corner_brackets(surface, rect, config.HUD_AMBER, length=22, thickness=2)
+
+    title_font = pygame.font.SysFont("monospace", 28 if width > 800 else 22, bold=True)
+    t_surf = title_font.render("SOL VECTOR // CAMPAIGN COMPLETE", True, config.HUD_AMBER)
+    surface.blit(t_surf, (cx - t_surf.get_width() // 2, by + 22))
+    sub = small_font.render(f"SOLAR CONFEDERATION COMMENDATION  //  {config.ERA_YEAR}", True, config.HUD_CYAN)
+    surface.blit(sub, (cx - sub.get_width() // 2, by + 58))
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 24, by + 84), (bx + box_w - 24, by + 84), 1)
+
+    # Pilot portrait on the left
+    p_rect = pygame.Rect(bx + 28, by + 102, 180, 162)
+    p_surf = assets.get_portrait(getattr(player, "portrait_id", "p01_valkyrie"), (p_rect.width, p_rect.height)) if assets else None
+    if p_surf is not None:
+        surface.blit(p_surf, p_rect.topleft)
+        pygame.draw.rect(surface, config.HUD_AMBER, p_rect, 2)
+    else:
+        pygame.draw.rect(surface, (10, 24, 34), p_rect)
+        pygame.draw.rect(surface, config.HUD_AMBER, p_rect, 2)
+
+    # Career stats on the right
+    sx = p_rect.right + 26
+    sy = by + 104
+    r_name = rank_info["rank"] if rank_info else "SOL VECTOR ACE"
+    r_score = rank_info["score"] if rank_info else 0
+    stats_lines = [
+        (f"PILOT CALLSIGN : {getattr(player, 'pilot_name', 'VALKYRIE')}", config.HUD_WHITE),
+        (f"FINAL RANK     : {r_name}", config.HUD_AMBER),
+        (f"CAREER SCORE   : {r_score} PTS", config.HUD_CYAN),
+        (f"HOSTILES DOWN  : {player.kills}", config.HUD_PRIMARY),
+        (f"TRADES CLOSED  : {getattr(player, 'trades_completed', 0)}", config.HUD_PRIMARY),
+        (f"SIDE CONTRACTS : {mission_mgr.side_completed_count if mission_mgr else 0}", config.HUD_PRIMARY),
+        (f"CREDITS EARNED : {player.credits} CR", config.HUD_AMBER),
+    ]
+    for txt, col in stats_lines:
+        surface.blit(small_font.render(txt, True, col), (sx, sy))
+        sy += 24
+
+    msg_lines = [
+        "The Syndicate Command Frigate CS-TYPHON has been neutralized above Europa.",
+        "The Helios Transit Network is open from Luna to the Jovian ice rings.",
+        "You may continue flying free-roam trading & local contracts across Sol.",
+    ]
+    my = by + 292
+    for ml in msg_lines:
+        ms = small_font.render(ml, True, config.HUD_PRIMARY)
+        surface.blit(ms, (cx - ms.get_width() // 2, my))
+        my += 22
+
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 24, by + box_h - 52), (bx + box_w - 24, by + box_h - 52), 1)
+    foot = font.render("[ENTER / SPACE] CONTINUE IN SOL SYSTEM", True, config.HUD_WHITE)
+    surface.blit(foot, (cx - foot.get_width() // 2, by + box_h - 36))
