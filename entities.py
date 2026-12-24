@@ -660,7 +660,7 @@ class EscortFreighter(SpaceEntity):
         self.orient.forward = fwd
         self.orient.right = normalize(np.cross(np.array([0.0, 1.0, 0.0]), fwd))
         self.orient.up = normalize(np.cross(fwd, self.orient.right))
-        self.vel = fwd * 115.0
+        self.vel = fwd * 160.0
         self.pos += self.vel * dt
 
 

@@ -1118,7 +1118,12 @@ class Game:
         )
 
         if self.paused:
-            draw_pause_help_overlay(self.screen, self.font, self.small_font, self.sector_id, self.sector_info, self.width, self.height)
+            draw_pause_help_overlay(
+                self.screen, self.font, self.small_font, self.sector_id, self.sector_info, self.width, self.height,
+                active_mission=self.missions.get_active_mission(),
+                mission_progress=self.missions.progress,
+                mission_failed=self.missions.failed,
+            )
         elif self.show_map:
             draw_solar_map_overlay(
                 self.screen, self.font, self.small_font,

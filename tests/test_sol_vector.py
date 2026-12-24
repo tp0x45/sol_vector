@@ -556,6 +556,6 @@ def test_settings_persists_voice_enabled():
 
 
 def test_app_icons_and_rc_version():
-    assert config.VERSION == "0.9.0"
+    assert config.VERSION == "0.9.1"
     assert Path("assets/icon.png").exists() or Path("sol_vector/assets/icon.png").exists()
     assert Path("assets/icon.ico").exists() or Path("sol_vector/assets/icon.ico").exists()

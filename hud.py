@@ -589,7 +589,12 @@ def draw_hud(
         elif mission_progress >= req:
             status_str = "DOCK TO CLAIM"
         elif active_mission.get("kind") == "escort":
-            status_str = "ESCORT TO GATE"
+            convoy_ent = next((e for e in entities if e.alive and e.kind == "escort"), None)
+            if convoy_ent is not None and hasattr(convoy_ent, "dest_pos"):
+                c_dist = int(np.linalg.norm(convoy_ent.dest_pos - convoy_ent.pos))
+                status_str = f"ESCORT CONVOY-1 ({c_dist}m TO GATE)"
+            else:
+                status_str = "ESCORT TO GATE"
         else:
             status_str = f"{mission_progress}/{req} KILLS"
         left_lines.append(f"OBJ : {active_mission['sector']} ({status_str})")
@@ -731,13 +736,16 @@ def draw_solar_map_overlay(surface, font, small_font, sectors, current_sector_id
     surface.blit(small_font.render(leg, True, leg_col), (bx + 24, by + box_h - 38))
 
 
-def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, width, height):
+def draw_pause_help_overlay(
+    surface, font, small_font, sector_id, sector_info, width, height,
+    active_mission=None, mission_progress=0, mission_failed=False,
+):
     overlay = pygame.Surface((width, height), pygame.SRCALPHA)
     overlay.fill((4, 10, 16, 215))
     surface.blit(overlay, (0, 0))
 
-    box_w = min(740, width - 40)
-    box_h = min(540, height - 40)
+    box_w = min(760, width - 36)
+    box_h = min(565, height - 28)
     bx = (width - box_w) // 2
     by = (height - box_h) // 2
     rect = pygame.Rect(bx, by, box_w, box_h)
@@ -745,35 +753,81 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
     pygame.draw.rect(surface, config.HUD_DIM, rect, 1)
     _draw_corner_brackets(surface, rect, config.HUD_PRIMARY, length=18, thickness=2)
 
+    y = by + 16
+    surface.blit(font.render("SIMULATION PAUSED // MISSION DOSSIER & FLIGHT MANUAL", True, config.HUD_WHITE), (bx + 22, y))
+    y += 24
+    surface.blit(small_font.render(f"CURRENT SECTOR: {sector_info['name']}  |  THREAT: {sector_info['threat']}", True, config.HUD_CYAN), (bx + 22, y))
+    y += 22
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, y), (bx + box_w - 20, y), 1)
+    y += 8
+
+    # Active Mission Dossier block
+    max_w = box_w - 48
+    if active_mission:
+        req = active_mission["kills_required"]
+        if mission_failed:
+            st = "FAILED (DOCK TO CLEAR)"
+            st_col = config.HUD_RED
+        elif mission_progress >= req:
+            st = "COMPLETE — DOCK TO CLAIM"
+            st_col = config.HUD_WHITE
+        elif active_mission.get("kind") == "escort":
+            st = "ESCORT CONVOY-1 TO GATE"
+            st_col = config.HUD_AMBER
+        else:
+            st = f"{mission_progress}/{req} KILLS"
+            st_col = config.HUD_AMBER
+
+        m_hdr = f"ACTIVE MISSION [{active_mission['act']}]: {active_mission['title']}"
+        m_meta = f"TARGET: {active_mission['sector']}  |  STATUS: {st}  |  REWARD: {active_mission['reward']} CR"
+        surface.blit(small_font.render(m_hdr, True, config.HUD_AMBER), (bx + 22, y))
+        y += 19
+        surface.blit(small_font.render(m_meta, True, st_col), (bx + 22, y))
+        y += 19
+        brief_joined = " ".join(active_mission.get("briefing", [])[:2])
+        for wl in wrap_text(brief_joined, small_font, max_w)[:2]:
+            surface.blit(small_font.render(wl, True, config.HUD_PRIMARY), (bx + 22, y))
+            y += 18
+    else:
+        surface.blit(small_font.render("ACTIVE MISSION: NONE — DOCK AT STATION HUB [MISSIONS] FOR CONTRACTS", True, config.HUD_DIM), (bx + 22, y))
+        y += 22
+
+    y += 6
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, y), (bx + box_w - 20, y), 1)
+    y += 10
+
     lines = [
-        ("SIMULATION PAUSED // TACTICAL FLIGHT MANUAL", config.HUD_WHITE, font),
-        (f"CURRENT SECTOR: {sector_info['name']}  |  THREAT: {sector_info['threat']}", config.HUD_CYAN, small_font),
-        ("----------------------------------------------------------------------", config.HUD_DIM, small_font),
-        ("FLIGHT & PROPULSION (KEYBOARD, NUMPAD OR [F3] MOUSE FLIGHT):", config.HUD_AMBER, small_font),
-        ("  [W / S] or [Up / Down] or [KP8 / KP2]    : Pitch Nose Up / Down", config.HUD_PRIMARY, small_font),
-        ("  [A / D] or [Left / Right] or [KP4 / KP6] : Roll Left / Right", config.HUD_PRIMARY, small_font),
-        ("  [Q / E] or [KP7 / KP9]                   : Yaw Left / Right", config.HUD_PRIMARY, small_font),
-        ("  [R / F] or [KP+ / KP-] or [Mouse Wheel]  : Throttle Up / Down", config.HUD_PRIMARY, small_font),
-        ("  [F3] : Mouse Flight (Cursor-Follow)   [F4] : Toggle Mouse Invert-Y", config.HUD_PRIMARY, small_font),
-        ("", config.HUD_WHITE, small_font),
-        ("NAVIGATION, MAP & STATION TERMINAL:", config.HUD_AMBER, small_font),
-        ("  [G / F2] : Sol System Transit Map   [N] : Waypoints   [C] : Auto-Pilot", config.HUD_CYAN, small_font),
-        ("  [J] : Engage Transit Burn when within 260m of a Transit Gate", config.HUD_CYAN, small_font),
-        ("  * Docked [TAB]: SERVICES <-> OUTFITTING <-> MARKET <-> MISSIONS", config.HUD_WHITE, small_font),
-        ("  * Missions: [1] Campaign Operation   |   [2] Local Escort/Bounty", config.HUD_WHITE, small_font),
-        ("", config.HUD_WHITE, small_font),
-        ("WEAPONS & DEFENSE (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
-        ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY, small_font),
-        ("  [M / KP. / RMB] : Guided Torpedo   [V] : Countermeasure Flares", config.HUD_PRIMARY, small_font),
-        ("  [F5] 3D Mode  [F6] Audio  [F7] Radio Voice  [F11] Res  [ESC/F1] Pause", config.HUD_PRIMARY, small_font),
-        ("", config.HUD_WHITE, small_font),
-        ("[ESC / F1] RESUME   |   [T] TITLE SCREEN   |   [Q] QUIT GAME", config.HUD_WHITE, font),
+        ("FLIGHT & PROPULSION (KEYBOARD, NUMPAD OR [F3] MOUSE FLIGHT):", config.HUD_AMBER),
+        ("  [W / S] or [Up / Down] or [KP8 / KP2]    : Pitch Nose Up / Down", config.HUD_PRIMARY),
+        ("  [A / D] or [Left / Right] or [KP4 / KP6] : Roll Left / Right", config.HUD_PRIMARY),
+        ("  [Q / E] or [KP7 / KP9]                   : Yaw Left / Right", config.HUD_PRIMARY),
+        ("  [R / F] or [KP+ / KP-] or [Mouse Wheel]  : Throttle Up / Down", config.HUD_PRIMARY),
+        ("  [F3] : Mouse Flight (Cursor-Follow)   [F4] : Toggle Mouse Invert-Y", config.HUD_PRIMARY),
+        ("", config.HUD_WHITE),
+        ("NAVIGATION, MAP & STATION TERMINAL:", config.HUD_AMBER),
+        ("  [G / F2] : Sol System Transit Map   [N] : Waypoints   [C] : Auto-Pilot", config.HUD_CYAN),
+        ("  [J] : Engage Transit Burn when within 260m of a Transit Gate", config.HUD_CYAN),
+        ("  * Docked [TAB]: SERVICES <-> OUTFITTING <-> MARKET <-> MISSIONS", config.HUD_WHITE),
+        ("", config.HUD_WHITE),
+        ("WEAPONS, DEFENSE & AUDIO:", config.HUD_AMBER),
+        ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY),
+        ("  [M / KP. / RMB] : Guided Torpedo   [V] : Countermeasure Flares", config.HUD_PRIMARY),
+        ("  [F5] 3D Mode  [F6] Audio  [F7] Radio Voice  [F11] Res  [ESC/F1] Pause", config.HUD_PRIMARY),
     ]
 
-    for i, (txt, col, fnt) in enumerate(lines):
+    step = 19 if height >= 768 else 17
+    for txt, col in lines:
+        if y + step > by + box_h - 42:
+            break
         if txt:
-            s = fnt.render(txt, True, col)
-            surface.blit(s, (bx + 24, by + 18 + i * 21))
+            surface.blit(small_font.render(txt, True, col), (bx + 22, y))
+            y += step
+        else:
+            y += int(step * 0.45)
+
+    pygame.draw.line(surface, config.HUD_DIM, (bx + 20, by + box_h - 42), (bx + box_w - 20, by + box_h - 42), 1)
+    foot = font.render("[ESC / F1] RESUME   |   [T] TITLE SCREEN   |   [Q] QUIT GAME", True, config.HUD_WHITE)
+    surface.blit(foot, (bx + (box_w - foot.get_width()) // 2, by + box_h - 32))
 
 
 def draw_docked_overlay(
