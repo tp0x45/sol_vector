@@ -293,16 +293,22 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
     surface.blit(foot, (cx - foot.get_width() // 2, by + box_h - 26))
 
 
-def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim_time=0.0):
+def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim_time=0.0, solid_mode=False):
     slide = intro_seq.current_slide
     cx, cy = width // 2, height // 2
+
+    # Dim the 3D background so solid-shaded stations never clash with briefing text
+    backdrop = pygame.Surface((width, height), pygame.SRCALPHA)
+    backdrop.fill((3, 8, 13, 200))
+    surface.blit(backdrop, (0, 0))
+
     box_w = min(760, width - 40)
     box_h = min(470, height - 40)
     bx, by = cx - box_w // 2, cy - box_h // 2
     rect = pygame.Rect(bx, by, box_w, box_h)
 
     panel = pygame.Surface((box_w, box_h), pygame.SRCALPHA)
-    panel.fill((5, 13, 20, 228))
+    panel.fill((5, 13, 20, 248))
     surface.blit(panel, (bx, by))
     pygame.draw.rect(surface, config.HUD_DIM, rect, 1)
     _draw_corner_brackets(surface, rect, config.HUD_CYAN, length=20, thickness=2)
