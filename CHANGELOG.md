@@ -2,6 +2,13 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
+## [v0.8.3] - 2026-12-24
+### Added
+- **Illustrated Intro Slides (`assets/intro/`):** 4 dedicated 1990s-style painted sci-fi illustrations (Ceres Frontier, Space Dogfight, Coriolis Hangar Bay, Helios Transit Gate) rendered in the right-hand briefing frame during the Intro sequence.
+- **Illustrated Mission Briefings (`assets/missions/`):** 6 tactical mission illustrations covering all 5 campaign operations (*Ceres, Vesta, Eros, Mars, Europa*) plus local *Convoy Escort* and *Gunship Bounty* contracts in the Station Terminal `[ MISSIONS ]` tab.
+- **Lightweight Asset Optimization:** All 10 briefing images optimized to `480×360` JPEGs (~40–50 KB each, ~450 KB total) with lazy-loading in `assets.py` and automatic fallback to 3D wireframe holograms.
+- **Expanded Unit Tests:** Added tests for `INTRO_ART`, `MISSION_ART`, and `resolve_mission_art_path()` (`30` passing tests total).
+
 ## [v0.8.2] - 2026-12-24
 ### Added
 - **Pilot Profile Creation Screen (`hud.py`, `main.py`, `assets.py`):** Starting a New Career (`[N]`) opens a registration screen to choose from 6 illustrated pilot portraits (male & female pilots: *Valkyrie*, *Vortex*, *Phoenix*, *Falcon*, *Spectre*, *Blade*) and type a custom **Callsign**—saved in `save.json` and displayed on the Title Screen and Station Terminal.

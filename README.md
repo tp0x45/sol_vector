@@ -8,7 +8,8 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 * ***Wing Commander* (1990):** Tactical HUD clarity, campaign briefings, and ship progression.
 * ***Star Wars*, *The Expanse*, and *Foundation*:** Interplanetary orbital logistics, hard-sci-fi frontier politics, and high-stakes starfighter dogfights.
 
-## Key Features (`v0.8.2`)
+## Key Features (`v0.8.3`)
+* **Illustrated Intro & Mission Briefings (90s Sci-Fi Style):** Dedicated painted artwork for all 4 Intro slides, all 5 campaign operations (Ceres, Vesta, Eros, Mars, Europa), and local Convoy Escort/Bounty contracts (~450 KB total optimized).
 * **Pilot Profile Creation & Custom Artwork:** Illustrated sci-fi cover art (toggleable with `[B]`) and a 6-pilot portrait roster (male & female characters) with custom callsign entry saved to `save.json` and displayed inside the Station Terminal.
 * **Stylized Startup Screen & Animated Intro Mode (`[I]`):** Live 3D orbital title screen with rotating corvette hologram plus a 4-slide animated briefing explaining the 2482 AD setting, combat, docking, and interplanetary **Transit Jumps**.
 * **Upgraded Station Terminal:** Retro hangar bezel with live rotating 3D hull hologram and 4 tabs (`SERVICES`, `OUTFITTING`, `MARKET`, `MISSIONS`).

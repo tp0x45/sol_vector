@@ -36,7 +36,7 @@ from trade import buy_commodity, sell_commodity, get_sector_prices, total_cargo_
 from save_system import save_game, load_game, delete_save
 from settings import load_settings, save_settings, default_settings
 from ranks import compute_pilot_rank, compute_pilot_score
-from assets import PILOT_ROSTER, sanitize_portrait_id, sanitize_callsign
+from assets import PILOT_ROSTER, INTRO_ART, MISSION_ART, sanitize_portrait_id, sanitize_callsign, resolve_mission_art_path
 import config
 
 
@@ -466,3 +466,21 @@ def test_pilot_profile_name_and_portrait_saved():
         p2.load_from_save(loaded)
         assert p2.pilot_name == "PHOENIX-9"
         assert p2.portrait_id == "p03_phoenix"
+
+
+def test_intro_and_mission_art_catalog():
+    assert len(INTRO_ART) == 4
+    for m in CAMPAIGN_MISSIONS:
+        rel = resolve_mission_art_path(m)
+        assert rel is not None and rel.startswith("missions/")
+    assert resolve_mission_art_path({"id": "SIDE_ESCORT_CERES_0", "kind": "escort"}) == MISSION_ART["escort"]
+    assert resolve_mission_art_path({"id": "SIDE_BOUNTY_CERES_1", "kind": "bounty"}) == MISSION_ART["bounty"]
+    assert resolve_mission_art_path(None) is None
+
+
+def test_intro_and_mission_art_files_exist():
+    assets_root = Path(__file__).resolve().parent.parent / "assets"
+    for rel in INTRO_ART:
+        assert (assets_root / rel).is_file()
+    for rel in set(MISSION_ART.values()):
+        assert (assets_root / rel).is_file()

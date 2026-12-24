@@ -332,11 +332,17 @@ def draw_intro_overlay(surface, font, small_font, intro_seq, width, height, anim
     surface.blit(title_surf, (bx + 26, by + 44))
     pygame.draw.line(surface, config.HUD_DIM, (bx + 22, by + 74), (bx + box_w - 22, by + 74), 1)
 
-    # Rotating 3D wireframe schematic on the right
+    # Illustrated retro briefing panel on the right (falls back to 3D wireframe hologram)
     mesh_color = getattr(config, slide.get("color_key", "HUD_CYAN"), config.HUD_CYAN)
-    holo_w = 195 if width > 800 else 155
-    holo_rect = pygame.Rect(bx + box_w - holo_w - 24, by + 92, holo_w, 220)
-    draw_mesh_preview(surface, slide.get("mesh_kind", "station"), holo_rect, anim_time * 0.75, mesh_color)
+    art_w = 240 if width > 800 else 184
+    art_h = int(art_w * 0.75)
+    holo_rect = pygame.Rect(bx + box_w - art_w - 22, by + 92, art_w, art_h)
+    intro_art = assets.get_intro_art(intro_seq.index, (art_w, art_h)) if assets else None
+    if intro_art is not None:
+        surface.blit(intro_art, holo_rect.topleft)
+        pygame.draw.rect(surface, mesh_color, holo_rect, 2)
+    else:
+        draw_mesh_preview(surface, slide.get("mesh_kind", "station"), holo_rect, anim_time * 0.75, mesh_color)
 
     # Reveal lines progressively for animated feel
     lines = slide["lines"]
@@ -867,6 +873,22 @@ def draw_docked_overlay(
         surface.blit(tip, (bx + 22, y + 10))
     else:
         active = mission_mgr.get_active_mission() if mission_mgr else None
+        nxt = mission_mgr.get_next_available_mission() if (mission_mgr and not active) else None
+        side = mission_mgr.get_local_side_contract(sector_id) if (mission_mgr and not active) else None
+
+        # Tactical mission briefing artwork on the right
+        featured = active or nxt or side
+        art_w = 216 if width > 800 else 168
+        art_h = int(art_w * 0.75)
+        art_rect = pygame.Rect(bx + box_w - art_w - 20, by + 138, art_w, art_h)
+        m_art = assets.get_mission_art(featured, (art_w, art_h)) if (assets and featured) else None
+        if m_art is not None:
+            surface.blit(m_art, art_rect.topleft)
+            pygame.draw.rect(surface, config.HUD_AMBER if active else config.HUD_CYAN, art_rect, 2)
+            cap_txt = f"INTEL: {featured['sector']}"
+            cap = small_font.render(cap_txt, True, config.HUD_DIM)
+            surface.blit(cap, (art_rect.centerx - cap.get_width() // 2, art_rect.bottom + 5))
+
         if active:
             prog = mission_mgr.progress
             req = active["kills_required"]
@@ -875,12 +897,12 @@ def draw_docked_overlay(
             header = f"ACTIVE [{active['act']}]: {active['title']}"
             surface.blit(small_font.render(header, True, config.HUD_RED if failed else config.HUD_AMBER), (bx + 22, y))
             y += 24
-            status_txt = "FAILED" if failed else (f"{prog}/{req} COMPLETE" if done else f"{prog}/{req}")
-            meta = f"SECTOR: {active['sector']}   |   STATUS: {status_txt}   |   REWARD: {active['reward']} CR"
+            status_txt = "FAILED" if failed else (f"{prog}/{req} DONE" if done else f"{prog}/{req}")
+            meta = f"SECTOR: {active['sector']}  |  {status_txt}  |  {active['reward']} CR"
             surface.blit(small_font.render(meta, True, config.HUD_CYAN), (bx + 22, y))
             y += 26
             for line in active["briefing"]:
-                surface.blit(small_font.render(line, True, config.HUD_PRIMARY), (bx + 22, y))
+                surface.blit(small_font.render(line[:54], True, config.HUD_PRIMARY), (bx + 22, y))
                 y += 21
             y += 14
             if failed:
@@ -890,24 +912,26 @@ def draw_docked_overlay(
             else:
                 surface.blit(small_font.render("[2] ABORT ACTIVE CONTRACT", True, config.HUD_RED), (bx + 22, y))
         else:
-            nxt = mission_mgr.get_next_available_mission() if mission_mgr else None
-            side = mission_mgr.get_local_side_contract(sector_id) if mission_mgr else None
             if nxt:
-                surface.blit(small_font.render(f"[1] CAMPAIGN [{nxt['act']}]: {nxt['title']} ({nxt['sector']}) — {nxt['reward']} CR", True, config.HUD_CYAN), (bx + 22, y))
-                y += 22
+                surface.blit(small_font.render(f"[1] CAMPAIGN [{nxt['act']}]: {nxt['title']}", True, config.HUD_CYAN), (bx + 22, y))
+                y += 21
+                surface.blit(small_font.render(f"    SECTOR: {nxt['sector']}   |   REWARD: {nxt['reward']} CR", True, config.HUD_AMBER), (bx + 22, y))
+                y += 21
                 for line in nxt["briefing"][:2]:
-                    surface.blit(small_font.render(f"    {line}", True, config.HUD_PRIMARY), (bx + 22, y))
+                    surface.blit(small_font.render(f"    {line[:48]}", True, config.HUD_PRIMARY), (bx + 22, y))
                     y += 19
                 y += 14
             else:
-                surface.blit(small_font.render("ALL 4 CAMPAIGN ACTS COMPLETED! SOL SYSTEM IS SECURE.", True, config.HUD_CYAN), (bx + 22, y))
+                surface.blit(small_font.render("ALL 4 CAMPAIGN ACTS COMPLETED!", True, config.HUD_CYAN), (bx + 22, y))
                 y += 28
 
             if side:
-                surface.blit(small_font.render(f"[2] LOCAL [{side['act']}]: {side['title']} — {side['reward']} CR", True, config.HUD_AMBER), (bx + 22, y))
-                y += 22
+                surface.blit(small_font.render(f"[2] LOCAL [{side['act']}]: {side['title']}", True, config.HUD_AMBER), (bx + 22, y))
+                y += 21
+                surface.blit(small_font.render(f"    REWARD: {side['reward']} CR", True, config.HUD_CYAN), (bx + 22, y))
+                y += 21
                 for line in side["briefing"][:2]:
-                    surface.blit(small_font.render(f"    {line}", True, config.HUD_PRIMARY), (bx + 22, y))
+                    surface.blit(small_font.render(f"    {line[:48]}", True, config.HUD_PRIMARY), (bx + 22, y))
                     y += 19
 
     if dock_msg:

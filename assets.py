@@ -15,6 +15,23 @@ PILOT_ROSTER = [
 PORTRAIT_IDS = [p["id"] for p in PILOT_ROSTER]
 TITLE_BACKDROPS = ["title_2.jpg", "title_1.jpg"]
 
+INTRO_ART = [
+    "intro/intro_01_frontier.jpg",
+    "intro/intro_02_combat.jpg",
+    "intro/intro_03_docking.jpg",
+    "intro/intro_04_transit.jpg",
+]
+
+MISSION_ART = {
+    "ACT1_CERES":  "missions/act1_ceres.jpg",
+    "ACT1_VESTA":  "missions/act1_vesta.jpg",
+    "ACT2_EROS":   "missions/act2_eros.jpg",
+    "ACT3_MARS":   "missions/act3_mars.jpg",
+    "ACT4_EUROPA": "missions/act4_europa.jpg",
+    "escort":      "missions/side_escort.jpg",
+    "bounty":      "missions/act1_vesta.jpg",
+}
+
 
 def get_assets_dir() -> Path:
     if hasattr(sys, "_MEIPASS"):
@@ -34,6 +51,18 @@ def sanitize_callsign(name: str | None) -> str:
     cleaned = "".join(ch for ch in name.upper().strip() if ch.isalnum() or ch in (" ", "-", "_"))
     cleaned = cleaned[:14].strip()
     return cleaned if cleaned else "VALKYRIE"
+
+
+def resolve_mission_art_path(mission: dict | None) -> str | None:
+    if not isinstance(mission, dict):
+        return None
+    mid = mission.get("id")
+    if mid in MISSION_ART:
+        return MISSION_ART[mid]
+    kind = mission.get("kind")
+    if kind in MISSION_ART:
+        return MISSION_ART[kind]
+    return MISSION_ART.get("ACT1_CERES")
 
 
 class AssetManager:
@@ -81,4 +110,16 @@ class AssetManager:
 
     def get_title_backdrop(self, index: int, size: tuple[int, int]):
         rel = TITLE_BACKDROPS[index % len(TITLE_BACKDROPS)]
+        return self.get_scaled(rel, size)
+
+    def get_intro_art(self, slide_index: int, size: tuple[int, int]):
+        if not INTRO_ART:
+            return None
+        rel = INTRO_ART[slide_index % len(INTRO_ART)]
+        return self.get_scaled(rel, size)
+
+    def get_mission_art(self, mission: dict | None, size: tuple[int, int]):
+        rel = resolve_mission_art_path(mission)
+        if rel is None:
+            return None
         return self.get_scaled(rel, size)
