@@ -253,7 +253,7 @@ def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_lengt
             pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
-def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', saved_rank=None, saved_name=None, assets=None, backdrop_idx=0):
+def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', voice_enabled=True, saved_rank=None, saved_name=None, assets=None, backdrop_idx=0):
     cx, cy = width // 2, height // 2
     if assets is not None:
         bg = assets.get_title_backdrop(backdrop_idx, (width, height))
@@ -302,7 +302,7 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
         (launch_lbl, config.HUD_WHITE, font),
         ("[I] WATCH INTRO & JUMP BRIEFING", config.HUD_CYAN, small_font),
         ("[N] NEW CAREER (PLAYS INTRO)", config.HUD_AMBER if has_save else config.HUD_PRIMARY, small_font),
-        (f"[F4] MOUSE Y: {inv_lbl}  |  [F6] AUDIO: {audio_mode}", config.HUD_PRIMARY, small_font),
+        (f"[F4] MOUSE Y: {inv_lbl}  |  [F6] {audio_mode}  |  [F7] VOICE: {'ON' if voice_enabled else 'OFF'}", config.HUD_PRIMARY, small_font),
         (f"[F5] RENDER: {'SOLID 3D' if solid_mode else 'WIREFRAME'}  |  [F11] {width}x{height}", config.HUD_PRIMARY, small_font),
         ("[B] SWITCH COVER ART  |  [ESC] QUIT", config.HUD_DIM, small_font),
     ]
@@ -765,9 +765,9 @@ def draw_pause_help_overlay(surface, font, small_font, sector_id, sector_info, w
         ("WEAPONS & DEFENSE (GIMBAL ASSIST INSIDE INNER RING):", config.HUD_AMBER, small_font),
         ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY, small_font),
         ("  [M / KP. / RMB] : Guided Torpedo   [V] : Countermeasure Flares", config.HUD_PRIMARY, small_font),
-        ("  [F5] : 3D Mode   [F6] : Audio (ALL/SFX/MUTE)   [F11] : Res   [ESC] : Quit", config.HUD_PRIMARY, small_font),
+        ("  [F5] 3D Mode  [F6] Audio  [F7] Radio Voice  [F11] Res  [ESC/F1] Pause", config.HUD_PRIMARY, small_font),
         ("", config.HUD_WHITE, small_font),
-        ("PRESS [F1] TO RESUME FLIGHT", config.HUD_WHITE, font),
+        ("[ESC / F1] RESUME   |   [T] TITLE SCREEN   |   [Q] QUIT GAME", config.HUD_WHITE, font),
     ]
 
     for i, (txt, col, fnt) in enumerate(lines):

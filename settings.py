@@ -19,6 +19,7 @@ def default_settings() -> dict:
         "solid_mode": False,
         "mouse_invert_y": False,
         "audio_mode": "ALL",
+        "voice_enabled": True,
     }
 
 
@@ -40,6 +41,9 @@ def sanitize_settings(raw: dict | None) -> dict:
     audio_mode = raw.get("audio_mode")
     if isinstance(audio_mode, str) and audio_mode in VALID_AUDIO_MODES:
         base["audio_mode"] = audio_mode
+
+    if isinstance(raw.get("voice_enabled"), bool):
+        base["voice_enabled"] = raw["voice_enabled"]
 
     return base
 

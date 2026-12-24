@@ -23,6 +23,7 @@ from entities import (
     Spark,
 )
 from sound import SoundBank
+from voice import VoiceBank
 from solar_map import SECTORS
 from upgrades import UPGRADE_CATALOG
 from trade import COMMODITIES, buy_commodity, sell_commodity
@@ -57,6 +58,7 @@ class Game:
         self.user_settings = load_settings()
         self.sfx = SoundBank()
         self.sfx.set_mode(self.user_settings["audio_mode"])
+        self.voice = VoiceBank(enabled=self.user_settings["voice_enabled"])
         self.res_idx = self.user_settings["res_idx"]
         self.width, self.height = config.RESOLUTIONS[self.res_idx]
         self.screen = pygame.display.set_mode((self.width, self.height))
@@ -157,6 +159,7 @@ class Game:
             "solid_mode": self.solid_mode,
             "mouse_invert_y": self.mouse_invert_y,
             "audio_mode": self.sfx.mode,
+            "voice_enabled": self.voice.enabled,
         })
 
     def get_rank_info(self) -> dict:
@@ -187,6 +190,7 @@ class Game:
             self._last_rank = cur
             self.set_comms(f"DIRECTORATE COMMENDATION: PROMOTED TO {cur}!", duration=5.5)
             self.sfx.play("lock")
+            self.voice.play("promoted", audio_mode=self.sfx.mode)
 
     def cycle_resolution(self):
         self.res_idx = (self.res_idx + 1) % len(config.RESOLUTIONS)
@@ -390,6 +394,7 @@ class Game:
             p.throttle = 0.35
             p.vel = p.orient.forward * (p.max_speed * 0.35)
             self.set_status("LAUNCH CLEARED // SAFE FLIGHT", duration=2.2)
+            self.voice.play("clear_launch", audio_mode=self.sfx.mode)
 
             active_m = self.missions.get_active_mission()
             has_convoy = any(e.alive and e.kind == "escort" for e in self.entities)
@@ -397,6 +402,7 @@ class Game:
                 self._spawn_escort_convoy()
 
             self.sfx.play("dock")
+            self.voice.play("docking_engaged", audio_mode=self.sfx.mode)
             return
 
         if self.dock_tab == "services":
@@ -546,6 +552,17 @@ class Game:
                         self.set_status(f'AUDIO MODE: {mode}', 1.8)
                         self.sfx.play('ui')
                         continue
+                    if event.key == pygame.K_F7:
+                        v_on = self.voice.toggle()
+                        self._persist_settings()
+                        if v_on:
+                            n_clips = self.voice.clip_count
+                            msg = f'RADIO VOICE: ON ({n_clips} CLIPS)' if n_clips > 0 else 'RADIO VOICE: ON (NO CLIPS IN assets/voice/)'
+                        else:
+                            msg = 'RADIO VOICE: OFF'
+                        self.set_status(msg, 2.2)
+                        self.sfx.play('ui')
+                        continue
                     if event.key == pygame.K_F4:
                         self.mouse_invert_y = not self.mouse_invert_y
                         self._persist_settings()
@@ -618,13 +635,29 @@ class Game:
                             self.sfx.play("ui")
                         continue
 
+                    if self.paused:
+                        if event.key in (pygame.K_ESCAPE, pygame.K_F1):
+                            self.paused = False
+                            self.sfx.play("ui")
+                        elif event.key == pygame.K_t:
+                            save_game(self.player, self.sector_id, self.missions)
+                            self.saved_profile = load_game()
+                            self.paused = False
+                            self.show_map = False
+                            self.in_title = True
+                            self.sfx.play("ui")
+                        elif event.key == pygame.K_q:
+                            save_game(self.player, self.sector_id, self.missions)
+                            pygame.quit()
+                            sys.exit()
+                        continue
+
                     if event.key == pygame.K_ESCAPE:
                         if self.show_map:
                             self.show_map = False
-                            self.sfx.play("ui")
                         else:
-                            pygame.quit()
-                            sys.exit()
+                            self.paused = True
+                        self.sfx.play("ui")
                     elif event.key == pygame.K_F1:
                         self.paused = not self.paused
                         self.show_map = False
@@ -637,7 +670,7 @@ class Game:
                         self.mouse_flight = not self.mouse_flight
                         self.set_status("MOUSE STEERING: ON (LMB=LASER, RMB=TORP)" if self.mouse_flight else "MOUSE STEERING: OFF", 2.2)
                         self.sfx.play("ui")
-                    elif self.paused or self.show_map:
+                    elif self.show_map:
                         continue
                     elif self.player.docked:
                         self.handle_docked_key(event.key)
@@ -657,6 +690,8 @@ class Game:
                                 self.player.autopilot = not self.player.autopilot
                                 state = f"ENGAGED -> {self.player.target.name.upper()}" if self.player.autopilot else "DISENGAGED"
                                 self.set_status(f"NAV AUTOPILOT: {state}", 1.8)
+                                if self.player.autopilot:
+                                    self.voice.play("autopilot_on", audio_mode=self.sfx.mode)
                                 self.sfx.play("ui")
                             else:
                                 self.set_status("NAV AUTOPILOT: SELECT A TARGET [N] OR [T] FIRST", 1.8)
@@ -770,6 +805,7 @@ class Game:
             self.player.laser_heat = min(1.0, self.player.laser_heat + self.player.heat_per_shot)
             if self.player.laser_heat >= 1.0:
                 self.player.laser_overheated = True
+                self.voice.play("overheat", audio_mode=self.sfx.mode)
 
             for wing in (-1.0, 1.0):
                 muzzle = self.player.pos + self.player.orient.forward * 18.0 + self.player.orient.right * (6.0 * wing)
@@ -809,6 +845,7 @@ class Game:
                     if ok and comms:
                         self.set_comms(comms, duration=6.0)
                         self.sfx.play("jump")
+                        self.voice.play("mission_complete", audio_mode=self.sfx.mode)
             elif ent.kind == "enemy":
                 ent.update(dt, self.player, self.projectiles)
             elif ent.kind == "friendly":
@@ -824,6 +861,7 @@ class Game:
             g_dist = float(np.linalg.norm(self.player.target.pos - self.player.pos))
             if g_dist < 260.0:
                 self.set_status(f"IN GATE PROXIMITY: PRESS [J] TO TRANSIT ({self.player.target.fuel_cost}% MASS)", duration=0.3)
+                self.voice.play("transit_ready", audio_mode=self.sfx.mode)
 
         if docked:
             self.player.docked = True
@@ -832,6 +870,7 @@ class Game:
             self.dock_msg = "DOCKED // PROFILE AUTO-SAVED"
             save_game(self.player, self.sector_id, self.missions)
             self.sfx.play("dock")
+            self.voice.play("docking_engaged", audio_mode=self.sfx.mode)
             return
 
         for ent in self.entities:
@@ -877,6 +916,10 @@ class Game:
                     self.sfx.play("shield_hit")
                     if self.player.hull <= 0:
                         self.sfx.play("explosion")
+                    elif self.player.hull / self.player.max_hull < 0.30:
+                        self.voice.play("hull_critical", audio_mode=self.sfx.mode)
+                    elif self.player.shield / self.player.max_shield < 0.25:
+                        self.voice.play("shields_low", audio_mode=self.sfx.mode)
                     continue
                 for ent in self.entities:
                     if ent.alive and ent.kind == "escort":
@@ -884,6 +927,7 @@ class Game:
                             proj.alive = False
                             ent.hull -= proj.damage
                             ent.hit_flash = 0.1
+                            self.voice.play("convoy_attack", audio_mode=self.sfx.mode)
                             if ent.hull <= 0:
                                 ent.alive = False
                                 self.spawn_explosion(ent.pos, color=config.HUD_RED, count=24)
@@ -931,6 +975,9 @@ class Game:
                                     completed, comms = self.missions.record_kill(self.sector_id)
                                     if completed and comms:
                                         self.set_comms(comms, duration=6.0)
+                                        self.voice.play("mission_complete", audio_mode=self.sfx.mode)
+                                    else:
+                                        self.voice.play("hostile_down", audio_mode=self.sfx.mode)
                                 if self.player.target == ent:
                                     self.cycle_target()
                             else:
@@ -953,6 +1000,8 @@ class Game:
                 d = float(np.linalg.norm(p.pos - self.player.pos))
                 if closest is None or d < closest:
                     closest = d
+        if closest is not None:
+            self.voice.play("missile_lock", audio_mode=self.sfx.mode)
         return closest
 
     def render(self):
@@ -998,6 +1047,7 @@ class Game:
                 anim_time=self.anim_time,
                 solid_mode=self.solid_mode,
                 audio_mode=self.sfx.mode,
+                voice_enabled=self.voice.enabled,
                 saved_rank=self._get_saved_rank_name(),
                 saved_name=(self.saved_profile.get('pilot_name') if self.saved_profile else None),
                 assets=self.assets,
