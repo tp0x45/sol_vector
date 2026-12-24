@@ -2,6 +2,14 @@
 
 All notable changes to **Sol Vector** are documented in this file.
 
+## [v0.8.5] - 2026-12-24
+### Added
+- **Tactical Radio Voice & Cockpit Warnings (`voice.py`):** Offline radio-filtered voice callout system with 12 cues (*Missile lock, Shields low, Hull critical, Overheat, Autopilot engaged, Transit drive ready, Hostile down, Docking clamps engaged, Clear to launch, Convoy under attack, Mission accomplished, Promoted*), per-cue cooldowns, priority handling, and graceful fallback when audio clips are absent.
+- **Voice Toggle (`F7`) & Persistence (`settings.py`):** Live `F7` toggle (`VOICE: ON/OFF`) saved automatically in `settings.json` and displayed on the Title Screen and `F1` Pause Manual.
+- **Offline Voice Generator (`tools/generate_voices.py`):** One-time script using `edge-tts` + `scipy` bandpass radio filter (`300–3400 Hz`) and squelch clicks to produce lightweight 16 kHz mono WAVs in `assets/voice/` ready to commit to GitHub and bundle with PyInstaller.
+- **Visual `README.md` Refresh:** Added `assets/title_2.jpg` hero banner and a 4-panel visual showcase gallery.
+- **Expanded Unit Tests:** Added tests for `VoiceBank` cooldowns, priority, mute/toggle behavior, and `voice_enabled` settings persistence (`34` passing tests total).
+
 ## [v0.8.4] - 2026-12-24
 ### Fixed
 - **Nav-Computer Auto-Pilot (`[C]`, `entities.py`):** Fixed inverted vertical pitch sign and added decisive turn-around logic when a target is behind the ship, plus clean mail-slot alignment so `[C]` reliably flies toward and docks at Coriolis stations or approaches Transit Gates within `260 m`.

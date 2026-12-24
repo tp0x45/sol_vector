@@ -63,6 +63,14 @@ class Game:
         self.width, self.height = config.RESOLUTIONS[self.res_idx]
         self.screen = pygame.display.set_mode((self.width, self.height))
         pygame.display.set_caption(f"SOL VECTOR // v{config.VERSION}")
+        try:
+            _icon_path = self.assets._resolve("assets/icon.png") if hasattr(self, "assets") else None
+            if _icon_path and os.path.exists(_icon_path):
+                pygame.display.set_icon(pygame.image.load(_icon_path))
+            elif os.path.exists("assets/icon.png"):
+                pygame.display.set_icon(pygame.image.load("assets/icon.png"))
+        except Exception:
+            pass
 
         self.clock = pygame.time.Clock()
         self._update_fonts()

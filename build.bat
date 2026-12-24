@@ -1,15 +1,12 @@
 @echo off
 setlocal
-cd /d "%~dp0"
-
-if not exist ".venv" (
-    python -m venv .venv
+if exist .venv\Scripts\activate.bat (
+    call .venv\Scripts\activate.bat
 )
-
-call .venv\Scripts\activate.bat
-python -m pip install --upgrade pip
-pip install -r requirements.txt pyinstaller
-
-pyinstaller --noconfirm --onefile --windowed --add-data "assets;assets" --name sol_vector main.py
-echo Build complete: %CD%\dist\sol_vector.exe
-endlocal
+pyinstaller --noconfirm --onefile --windowed ^
+  --name sol_vector ^
+  --icon=assets\icon.ico ^
+  --add-data "assets;assets" ^
+  main.py
+echo Build complete: dist\sol_vector.exe
+pause

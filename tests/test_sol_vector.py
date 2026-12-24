@@ -38,6 +38,7 @@ from save_system import save_game, load_game, delete_save
 from settings import load_settings, save_settings, default_settings
 from ranks import compute_pilot_rank, compute_pilot_score
 from assets import PILOT_ROSTER, INTRO_ART, MISSION_ART, sanitize_portrait_id, sanitize_callsign, resolve_mission_art_path
+from voice import VoiceBank, VOICE_CUES
 import config
 
 
@@ -521,3 +522,40 @@ def test_autopilot_approaches_and_docks_at_station():
             break
 
     assert docked is True
+
+
+def test_voice_bank_cooldown_priority_and_toggle():
+    vb = VoiceBank(enabled=True)
+    assert len(VOICE_CUES) >= 12
+    assert vb.can_play("hostile_down", now=10.0, audio_mode="ALL") is True
+    assert vb.can_play("hostile_down", now=10.0, audio_mode="MUTE") is False
+
+    # Simulate playing a low-priority cue
+    vb.play("hostile_down", audio_mode="ALL", now=10.0)
+    # Same cue blocked during its cooldown
+    assert vb.can_play("hostile_down", now=11.0, audio_mode="ALL") is False
+    # Another low-priority cue blocked during global cooldown
+    assert vb.can_play("autopilot_on", now=10.5, audio_mode="ALL") is False
+    # High-priority cue (missile_lock) bypasses global cooldown
+    assert vb.can_play("missile_lock", now=10.5, audio_mode="ALL") is True
+
+    # Toggling voice off blocks all cues
+    assert vb.toggle() is False
+    assert vb.can_play("missile_lock", now=20.0, audio_mode="ALL") is False
+
+
+def test_settings_persists_voice_enabled():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        sp = Path(tmpdir) / "settings.json"
+        save_settings({"voice_enabled": False}, path=sp)
+        loaded = load_settings(path=sp)
+        assert loaded["voice_enabled"] is False
+        save_settings({"voice_enabled": "invalid"}, path=sp)
+        sanitized = load_settings(path=sp)
+        assert sanitized["voice_enabled"] is True
+
+
+def test_app_icons_and_rc_version():
+    assert config.VERSION == "0.9.0"
+    assert Path("assets/icon.png").exists() or Path("sol_vector/assets/icon.png").exists()
+    assert Path("assets/icon.ico").exists() or Path("sol_vector/assets/icon.ico").exists()

@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
-set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR"
-
-if [ ! -d ".venv" ]; then
-    python3 -m venv .venv
-fi
-
+set -e
 source .venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt pyinstaller
-
-pyinstaller --noconfirm --onefile --windowed --add-data "assets:assets" --name sol_vector main.py
-echo "Build complete: $SCRIPT_DIR/dist/sol_vector"
+pyinstaller --noconfirm --onefile --windowed \
+  --name sol_vector \
+  --add-data "assets:assets" \
+  main.py
+echo "Build complete: dist/sol_vector"
