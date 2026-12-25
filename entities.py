@@ -918,3 +918,65 @@ class DerelictHulk(SpaceEntity):
             player.credits += self.reward_cr
             return True, self.reward_cr
         return False, 0
+
+
+class ExplosionEffect:
+    """Expanding wireframe shockwave ring + brief core flash for ship destructions."""
+    def __init__(self, pos, color=config.HUD_AMBER, max_radius: float = 110.0, duration: float = 0.48, delay: float = 0.0):
+        self.pos = np.array(pos, dtype=np.float64)
+        self.color = color
+        self.max_radius = float(max_radius)
+        self.duration = float(duration)
+        self.delay = float(delay)
+        self.age = 0.0
+        self.alive = True
+
+    @property
+    def progress(self) -> float:
+        if self.duration <= 1e-6:
+            return 1.0
+        return float(np.clip(self.age / self.duration, 0.0, 1.0))
+
+    @property
+    def radius(self) -> float:
+        p = self.progress
+        # Fast initial expansion, easing out
+        return self.max_radius * (1.0 - (1.0 - p) ** 2)
+
+    def update(self, dt: float):
+        if self.delay > 0.0:
+            self.delay = max(0.0, self.delay - dt)
+            return
+        self.age += dt
+        if self.age >= self.duration:
+            self.alive = False
+
+
+class DebrisShard:
+    """Tumbling triangular hull fragment ejected from a destroyed ship."""
+    def __init__(self, pos, vel, color=config.HUD_AMBER, size: float = 12.0, life: float = 1.15, rng=None):
+        self.pos = np.array(pos, dtype=np.float64)
+        self.vel = np.array(vel, dtype=np.float64)
+        self.color = color
+        self.life = float(life)
+        self.max_life = float(life)
+        self.alive = True
+        self.orient = Orientation()
+        r = rng if rng is not None else np.random.default_rng()
+        self.spin = r.uniform(-4.5, 4.5, size=3)
+        s = float(size)
+        self.local_tri = [
+            np.array([0.0, s * 0.85, 0.0], dtype=np.float64),
+            np.array([-s * 0.70, -s * 0.55, s * 0.25], dtype=np.float64),
+            np.array([s * 0.75, -s * 0.45, -s * 0.25], dtype=np.float64),
+        ]
+
+    def update(self, dt: float):
+        self.life -= dt
+        if self.life <= 0.0:
+            self.alive = False
+            return
+        self.pos += self.vel * dt
+        self.orient.pitch(float(self.spin[0]) * dt)
+        self.orient.yaw(float(self.spin[1]) * dt)
+        self.orient.roll(float(self.spin[2]) * dt)

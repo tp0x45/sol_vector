@@ -26,6 +26,8 @@ from entities import (
     Asteroid,
     Projectile,
     Spark,
+    ExplosionEffect,
+    DebrisShard,
 )
 from sound import SoundBank
 from voice import VoiceBank
@@ -45,6 +47,7 @@ from hud import (
     draw_projectiles,
     draw_flares,
     draw_sparks,
+    draw_explosions,
     draw_hud,
     draw_docked_overlay,
     draw_pause_help_overlay,
@@ -111,6 +114,8 @@ class Game:
         self.dock_msg = ""
         self.sparks = []
         self.flares = []
+        self.explosions = []
+        self.debris = []
         self.player = PlayerShip()
         self.missions = MissionManager()
 
@@ -213,12 +218,32 @@ class Game:
         self._persist_settings()
         self.sfx.play("ui")
 
-    def spawn_explosion(self, pos: np.ndarray, color=config.HUD_AMBER, count=18):
+    def spawn_explosion(self, pos: np.ndarray, color=config.HUD_AMBER, count=18, scale: float = 1.0, heavy: bool = False):
         rng = np.random.default_rng()
         for _ in range(count):
             d = normalize(rng.normal(size=3))
-            spd = float(rng.uniform(120.0, 420.0))
+            spd = float(rng.uniform(120.0, 420.0 * max(1.0, scale * 0.85)))
             self.sparks.append(Spark(pos, d * spd, color, life=float(rng.uniform(0.35, 0.85))))
+
+        # Expanding shockwave ring + core flash
+        self.explosions.append(ExplosionEffect(pos, color=color, max_radius=105.0 * scale, duration=0.45 + 0.12 * scale))
+        if heavy:
+            offset = rng.uniform(-22.0, 22.0, size=3)
+            self.explosions.append(ExplosionEffect(pos + offset, color=config.HUD_RED, max_radius=145.0 * scale, duration=0.58, delay=0.22))
+
+        # Tumbling hull debris triangles
+        shard_count = max(3, int(round(4 * scale)))
+        for _ in range(shard_count):
+            d = normalize(rng.normal(size=3))
+            spd = float(rng.uniform(70.0, 220.0))
+            self.debris.append(
+                DebrisShard(
+                    pos, d * spd, color=color,
+                    size=float(rng.uniform(8.0, 14.0) * scale),
+                    life=float(rng.uniform(0.95, 1.40)),
+                    rng=rng,
+                )
+            )
 
     def deploy_flare(self):
         if self.player.flares <= 0:
@@ -277,6 +302,8 @@ class Game:
         self.projectiles = []
         self.sparks = []
         self.flares = []
+        self.explosions = []
+        self.debris = []
         self.set_status(f"ARRIVED: {self.sector_info['name']}", duration=3.0)
 
         self.entities.append(CargoHauler(f"{sector_id} Freighter", self.station.pos, orbit_radius=1250.0, phase=0.8))
@@ -995,7 +1022,10 @@ class Game:
                                 self.hit_marker_timer = 0.12
                             if ent.hull <= 0:
                                 ent.alive = False
-                                self.spawn_explosion(ent.pos, color=config.HUD_AMBER, count=28 if getattr(ent, "is_boss", False) else 20)
+                                is_boss = getattr(ent, "is_boss", False)
+                                is_heavy = is_boss or isinstance(ent, (EnemyGunship, EnemyBomber))
+                                exp_scale = 1.85 if is_boss else (1.35 if is_heavy else 1.0)
+                                self.spawn_explosion(ent.pos, color=config.HUD_AMBER, count=30 if is_boss else (24 if is_heavy else 18), scale=exp_scale, heavy=is_heavy)
                                 self.sfx.play("explosion")
                                 if proj.owner == "player":
                                     self.player.credits += ent.bounty
@@ -1017,11 +1047,17 @@ class Game:
 
         for s in self.sparks:
             s.update(dt)
+        for ex in self.explosions:
+            ex.update(dt)
+        for sh in self.debris:
+            sh.update(dt)
 
         self.entities = [e for e in self.entities if e.alive]
         self.projectiles = [p for p in self.projectiles if p.alive]
         self.sparks = [s for s in self.sparks if s.alive]
         self.flares = [f for f in self.flares if f.alive]
+        self.explosions = [ex for ex in self.explosions if ex.alive]
+        self.debris = [sh for sh in self.debris if sh.alive]
 
     def _get_missile_warning_dist(self):
         closest = None
@@ -1118,6 +1154,10 @@ class Game:
         draw_sparks(
             self.screen, self.sparks, self.player.pos, self.player.orient,
             self.width, self.height, self.focal_length
+        )
+        draw_explosions(
+            self.screen, self.explosions, self.debris, self.player.pos, self.player.orient,
+            self.width, self.height, self.focal_length, solid_mode=self.solid_mode
         )
 
         draw_hud(

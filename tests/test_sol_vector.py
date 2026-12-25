@@ -556,7 +556,7 @@ def test_settings_persists_voice_enabled():
 
 
 def test_app_icons_and_rc_version():
-    assert config.VERSION == "0.9.5"
+    assert config.VERSION == "0.9.6"
     assert Path("assets/icon.png").exists() or Path("sol_vector/assets/icon.png").exists()
     assert Path("assets/icon.ico").exists() or Path("sol_vector/assets/icon.ico").exists()
 
@@ -610,3 +610,24 @@ def test_derelict_hulk_proximity_salvage():
     # Second scan yields nothing
     ok_again, _ = hulk.try_salvage(player)
     assert ok_again is False
+
+
+def test_explosion_shockwave_and_debris_lifecycle():
+    from entities import ExplosionEffect, DebrisShard
+    exp = ExplosionEffect(pos=(0.0, 0.0, 500.0), max_radius=120.0, duration=0.5, delay=0.2)
+    exp.update(0.1)
+    assert exp.delay > 0.0 and exp.age == 0.0 and exp.alive is True
+    exp.update(0.15)
+    assert exp.delay == 0.0
+    exp.update(0.25)
+    assert exp.radius > 50.0 and exp.alive is True
+    exp.update(0.30)
+    assert exp.alive is False
+
+    sh = DebrisShard(pos=(0.0, 0.0, 500.0), vel=(100.0, 0.0, 0.0), life=1.0)
+    start_pos = sh.pos.copy()
+    sh.update(0.2)
+    assert not np.allclose(sh.pos, start_pos)
+    assert sh.alive is True
+    sh.update(0.9)
+    assert sh.alive is False

@@ -253,6 +253,75 @@ def draw_sparks(surface, sparks, cam_pos, cam_orient, width, height, focal_lengt
             pygame.draw.line(surface, s.color, (p1[0], p1[1]), (p2[0], p2[1]), 1)
 
 
+def draw_explosions(surface, explosions, debris, cam_pos, cam_orient, width, height, focal_length, solid_mode=False):
+    """Render expanding shockwave rings, core flashes, and tumbling hull debris."""
+    for exp in explosions:
+        if not exp.alive or exp.delay > 0.0:
+            continue
+        p = exp.progress
+        fade = max(0.0, 1.0 - p)
+        center_proj = project_point(cam_pos, cam_orient, exp.pos, width, height, focal_length)
+        if not center_proj:
+            continue
+        cx, cy, cz = center_proj
+        if cz <= config.NEAR_CLIP:
+            continue
+
+        # 1. Brief bright core flash (first 25% of explosion)
+        if p < 0.28:
+            flash_r = max(3, int((exp.max_radius * 0.45 * (1.0 - p / 0.28) * focal_length) / cz))
+            flash_r = min(flash_r, 90)
+            pygame.draw.circle(surface, config.HUD_WHITE, (int(cx), int(cy)), flash_r)
+            if flash_r > 4:
+                pygame.draw.circle(surface, exp.color, (int(cx), int(cy)), int(flash_r * 1.35), 2)
+
+        # 2. Expanding 12-segment wireframe shockwave ring
+        ring_r = (exp.radius * focal_length) / cz
+        if 3.0 <= ring_r <= max(width, height) * 0.85:
+            if p < 0.25:
+                ring_col = config.HUD_WHITE
+            elif p < 0.60:
+                ring_col = (
+                    int(exp.color[0] * fade + 40 * fade),
+                    int(exp.color[1] * fade),
+                    int(exp.color[2] * fade),
+                )
+            else:
+                ring_col = (
+                    int(config.HUD_RED[0] * fade),
+                    int(config.HUD_RED[1] * fade * 0.7),
+                    int(config.HUD_RED[2] * fade * 0.5),
+                )
+            ring_col = tuple(min(255, max(0, c)) for c in ring_col)
+            pts = []
+            for k in range(12):
+                ang = k * (2.0 * math.pi / 12.0) + p * 0.4
+                pts.append((cx + math.cos(ang) * ring_r, cy + math.sin(ang) * ring_r))
+            pygame.draw.polygon(surface, ring_col, pts, 2 if p < 0.45 else 1)
+
+    # 3. Tumbling hull debris triangles
+    for sh in debris:
+        if not sh.alive:
+            continue
+        fade = max(0.15, sh.life / sh.max_life)
+        col = tuple(min(255, max(0, int(c * fade))) for c in sh.color)
+        pts_2d = []
+        for lv in sh.local_tri:
+            wv = sh.pos + sh.orient.local_to_world(lv)
+            pt = project_point(cam_pos, cam_orient, wv, width, height, focal_length)
+            if pt is None:
+                pts_2d = []
+                break
+            pts_2d.append((pt[0], pt[1]))
+        if len(pts_2d) == 3:
+            if solid_mode:
+                fill_col = tuple(max(0, int(c * 0.65)) for c in col)
+                pygame.draw.polygon(surface, fill_col, pts_2d)
+                pygame.draw.polygon(surface, col, pts_2d, 1)
+            else:
+                pygame.draw.polygon(surface, col, pts_2d, 1)
+
+
 def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', voice_enabled=True, saved_rank=None, saved_name=None, assets=None, backdrop_idx=0):
     cx, cy = width // 2, height // 2
     if assets is not None:

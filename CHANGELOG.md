@@ -1,3 +1,11 @@
+## [0.9.6] - 2026-12-25 (Multi-Stage Vector Explosions)
+### Added
+- **Upgraded Multi-Stage Ship Explosions (`entities.py`, `hud.py`, `main.py`):**
+  - **Core Flash & Expanding Shockwave Ring (`ExplosionEffect`):** Brief white/amber core bloom paired with a 12-segment expanding wireframe shockwave ring that shifts from white → amber → dim red.
+  - **Tumbling Hull Debris (`DebrisShard`):** Rotating triangular hull fragments ejected from destroyed ships (rendered in Wireframe or Flat-Shaded Solid 3D `[F5]`).
+  - **Heavy & Boss Scale-Up:** `EnemyGunship`, `EnemyBomber`, and the `CS-TYPHON` Command Frigate trigger larger shockwaves, more debris shards, and a delayed secondary detonation pop.
+- **Expanded Unit Tests (`tests/test_sol_vector.py`):** Added `test_explosion_shockwave_and_debris_lifecycle` (`38` passing tests total).
+
 ## [0.9.5] - 2026-12-25 (Living Solar System)
 ### Added
 - **5 New Procedural 3D Ships & Space Objects (`meshes_extra.py`, `entities.py`, `main.py`):**
