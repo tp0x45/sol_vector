@@ -1,7 +1,7 @@
 # SOL VECTOR — PROJECT CONTEXT & ARCHITECTURE HANDOFF
 
 **Author:** Tomo Popović (developed in collaboration with Google Gemini)  
-**Current Version:** `v0.8.5`  
+**Current Version:** `v0.9.2`  
 **Tech Stack:** Python 3.10+, `pygame-ce`, `numpy`  
 **License:** MIT  
 
@@ -19,13 +19,15 @@
 
 ---
 
-## Completed Through `v0.8.5`
+## Completed Through `v0.9.2`
 - [x] Full 4-Act Campaign (`CERES -> VESTA -> EROS -> MARS -> EUROPA` with `CS-TYPHON` Flagship) + Victory Debrief screen.
 - [x] Pilot Profile Registration (6 male & female portraits + custom Callsign) and 6-tier Career Rank progression.
 - [x] Retro 1990s painted sci-fi artwork integrated across Title Screen (`[B]`), Intro slides (`[I]`), Mission briefings, `README.md`, and `MANUAL.md`.
 - [x] Offline Tactical Radio Voice system (`voice.py`, `F7` toggle, `tools/generate_voices.py`, 12 radio-filtered WAV clips).
 - [x] Nav-Computer Auto-Pilot (`[C]`) fixed for vertical pitch, behind-target turns, station mail-slot docking, and mouse-flight (`F3`) compatibility.
-- [x] `ESC` Pause Menu (`Resume / Title Screen / Quit`) with auto-save.
+- [x] `ESC` Pause Menu with live **Active Mission Dossier** (`Resume / Title Screen / Quit`) and auto-save.
+- [x] Custom app icons (`assets/icon.png`, `assets/icon.ico`), `build.sh`/`build.bat`, `install_desktop.sh`, `LICENSE`, `.gitignore`, and `requirements.txt`.
+- [x] Escort Convoy speed (`160 m/s`) and live HUD gate-distance tracking (`OBJ:` line).
 - [x] `34` passing `pytest` unit tests covering 3D math, combat, docking, autopilot, economy, missions, ranks, assets, voice cooldowns, and atomic save/settings persistence.
 
 ## Final Milestone (`v1.0.0`)

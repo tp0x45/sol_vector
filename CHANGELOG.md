@@ -1,3 +1,8 @@
+## [0.9.2] - 2026-12-25 (Pre-Release Public Polish)
+### Added
+- **Repository Release Hygiene:** Added standalone `LICENSE` (MIT), hardened `.gitignore` (excluding `.venv/`, `dist/`, `build/`, `*.spec`, `*.zip`, and caches), and verified `requirements.txt` (`pygame-ce`, `numpy`) ahead of public repository launch.
+- **Version Sync & Tests:** Updated `config.py`, `README.md`, `CONTEXT.md`, and `tests/test_sol_vector.py` to `v0.9.2` for final extended playtesting before `v1.0.0`.
+
 # Changelog
 
 All notable changes to **Sol Vector** are documented in this file.
