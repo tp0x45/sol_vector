@@ -61,6 +61,18 @@ python main.py
 ```
 *(In PowerShell, if script execution is restricted, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once or use Command Prompt `cmd`.)*
 
+### Option D: Raspberry Pi (ARM / Raspberry Pi OS)
+* **Pi 4 / Pi 5 (64-bit):** Runs smoothly from source using Option B (`800×600` or `1024×768`).
+* **Pi 3 / 3B+ / Zero 2 W:** Playable at **`800×600` (`F11`)** in **Classic Wireframe (`F5`)** mode.
+* **Older / 32-bit Pis (Pi 2):** Install system packages to avoid slow `numpy` compilation:
+  ```bash
+  sudo apt install python3-numpy python3-pygame
+  python3 -m venv --system-site-packages .venv
+  source .venv/bin/activate
+  python main.py
+  ```
+* **Audio tip:** If audio crackles on low-RAM boards, press `F6` for `SFX ONLY` or launch with `SDL_AUDIODRIVER=alsa python main.py`.
+
 ### Regenerating Tactical Radio Voice Clips (Optional)
 ```bash
 pip install edge-tts scipy
@@ -97,6 +109,12 @@ Run the included Windows build script (or build directly with PyInstaller using 
 build.bat
 ```
 Output executable: `dist\sol_vector.exe`.
+
+## Roadmap
+* **`v1.0.0` (Public Baseline):** Final playtesting of `v0.9.7`, standalone Linux/Windows binary verification, and official `v1.0.0` GitHub Release.
+* **`v1.1.0` (Cockpit Immersion):** Embedded bottom cockpit dashboard (3D radar in center recess, physical illuminated gauges, status lamps, optional canopy struts) with `[F8]` Clean/Cockpit toggle.
+* **`v1.2.0` (Choose Your Hull):** 3 selectable starter ships (*Interceptor*, *Corvette*, *Heavy Hauler*) during Pilot Registration with distinct base stats, 3D previews, and dashboard accents.
+* **`v2.0.0` (Factional Warfare):** Selectable starting faction (**Solar Directorate**, **Belt Freeholders**, or **Outer-Rim Syndicate**) with dynamic IFF, faction docking rules, and branching campaign arcs.
 
 ## Documentation
 * **[MANUAL.md](MANUAL.md)** — Illustrated Pilot's Field Manual (2482 AD Lore, Pilot Roster, Campaign Dossier, Vessel Chart, Astronomical Map & Command Reference)

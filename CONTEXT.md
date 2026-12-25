@@ -28,7 +28,12 @@
 - [x] `ESC` Pause Menu with live **Active Mission Dossier** (`Resume / Title Screen / Quit`) and auto-save.
 - [x] Custom app icons (`assets/icon.png`, `assets/icon.ico`), `build.sh`/`build.bat`, `install_desktop.sh`, `LICENSE`, `.gitignore`, and `requirements.txt`.
 - [x] Escort Convoy speed (`160 m/s`) and live HUD gate-distance tracking (`OBJ:` line).
-- [x] `34` passing `pytest` unit tests covering 3D math, combat, docking, autopilot, economy, missions, ranks, assets, voice cooldowns, and atomic save/settings persistence.
+- [x] `38` passing `pytest` unit tests covering 3D math, combat, docking, autopilot, economy, missions, ranks, assets, voice cooldowns, and atomic save/settings persistence.
 
 ## Final Milestone (`v1.0.0`)
 - Final end-to-end playthrough & economy/combat balance check, `./build.sh` PyInstaller binary verification (confirming `assets/` including `assets/voice/` bundle cleanly), `./install_desktop.sh` check, and official `v1.0.0` GitHub Release.
+
+## Post-1.0 Roadmap
+- **`v1.1.0` (Cockpit Immersion):** Embedded bottom cockpit dashboard with `[F8]` Clean/Cockpit toggle.
+- **`v1.2.0` (Choose Your Hull):** 3 selectable starter ship classes (*Interceptor*, *Corvette*, *Heavy Hauler*) at Pilot Registration.
+- **`v2.0.0` (Factional Warfare):** Selectable factions with dynamic IFF and branching campaign arcs.
