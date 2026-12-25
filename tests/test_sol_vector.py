@@ -556,6 +556,57 @@ def test_settings_persists_voice_enabled():
 
 
 def test_app_icons_and_rc_version():
-    assert config.VERSION == "0.9.2"
+    assert config.VERSION == "0.9.5"
     assert Path("assets/icon.png").exists() or Path("sol_vector/assets/icon.png").exists()
     assert Path("assets/icon.ico").exists() or Path("sol_vector/assets/icon.ico").exists()
+
+
+def test_living_solar_system_meshes_and_entities():
+    from meshes_extra import (
+        create_dart_mesh,
+        create_bomber_mesh,
+        create_mining_barge_mesh,
+        create_comms_relay_mesh,
+        create_derelict_mesh,
+    )
+    from entities import EnemyDart, EnemyBomber, MiningBarge, CommsRelay, DerelictHulk
+
+    for fn in (create_dart_mesh, create_bomber_mesh, create_mining_barge_mesh, create_comms_relay_mesh, create_derelict_mesh):
+        m = fn()
+        assert len(m.vertices) >= 7
+        assert len(m.faces) == len(m.face_normals)
+
+    dart = EnemyDart("Dart-1", pos=(0.0, 0.0, 600.0))
+    assert dart.hull == 40.0 and dart.bounty == 350
+
+    player = PlayerShip()
+    player.pos = np.array([0.0, 0.0, 1200.0])
+    bomber = EnemyBomber("Bomber-1", pos=(0.0, 0.0, 0.0))
+    bomber.torp_timer = 0.0
+    projs = []
+    bomber.update(0.1, player, projs)
+    assert any(p.is_torpedo and p.owner == "enemy" for p in projs)
+
+    barge = MiningBarge("Barge", pos=(100.0, 0.0, 0.0))
+    relay = CommsRelay("Relay", pos=(200.0, 0.0, 0.0))
+    barge.update(0.5)
+    relay.update(0.5)
+
+
+def test_derelict_hulk_proximity_salvage():
+    from entities import DerelictHulk
+    player = PlayerShip()
+    start_cr = player.credits
+    hulk = DerelictHulk("Hulk-1", pos=(0.0, 0.0, 500.0))
+    player.pos = np.array([0.0, 0.0, 0.0])
+    ok_far, cr_far = hulk.try_salvage(player)
+    assert ok_far is False and cr_far == 0
+
+    player.pos = np.array([0.0, 0.0, 400.0])
+    ok_near, cr_near = hulk.try_salvage(player)
+    assert ok_near is True and cr_near == config.SALVAGE_REWARD_CR
+    assert player.credits == start_cr + config.SALVAGE_REWARD_CR
+
+    # Second scan yields nothing
+    ok_again, _ = hulk.try_salvage(player)
+    assert ok_again is False

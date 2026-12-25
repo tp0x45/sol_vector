@@ -24,7 +24,7 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 * ***Wing Commander* (1990):** Tactical HUD clarity, illustrated campaign briefings, radio voice callouts, and ship progression.
 * ***Star Wars*, *The Expanse*, and *Foundation*:** Interplanetary orbital logistics, hard-sci-fi frontier politics, and high-stakes starfighter dogfights.
 
-## Key Features (`v0.9.2`)
+## Key Features (`v0.9.5`)
 * **Tactical Radio Voice & Cockpit Warnings (`F7`):** 12 offline radio-filtered voice cues (*Missile lock, Shields low, Hull critical, Overheat, Autopilot engaged, Transit drive ready, Hostile down, Docking clamps engaged, Clear to launch, Convoy under attack, Mission accomplished, Promoted*) with cooldowns, priority handling, and persistent `F7` ON/OFF toggle (`tools/generate_voices.py`).
 * **Illustrated Intro & Mission Briefings (90s Sci-Fi Style):** Dedicated painted artwork for all 4 Intro slides, all 5 campaign operations (Ceres, Vesta, Eros, Mars, Europa), and local Convoy Escort/Bounty contracts (~450 KB total optimized).
 * **Pilot Profile Creation & Custom Artwork:** Toggleable sci-fi cover art (`[B]`) and a 6-pilot portrait roster (*Valkyrie, Vortex, Phoenix, Falcon, Spectre, Blade*) with custom callsign entry saved to `save.json` and displayed inside the Station Terminal & Campaign Victory debrief.

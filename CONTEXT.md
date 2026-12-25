@@ -1,7 +1,7 @@
 # SOL VECTOR — PROJECT CONTEXT & ARCHITECTURE HANDOFF
 
 **Author:** Tomo Popović (developed in collaboration with Google Gemini)  
-**Current Version:** `v0.9.2`  
+**Current Version:** `v0.9.5`  
 **Tech Stack:** Python 3.10+, `pygame-ce`, `numpy`  
 **License:** MIT  
 
@@ -19,7 +19,7 @@
 
 ---
 
-## Completed Through `v0.9.2`
+## Completed Through `v0.9.5`
 - [x] Full 4-Act Campaign (`CERES -> VESTA -> EROS -> MARS -> EUROPA` with `CS-TYPHON` Flagship) + Victory Debrief screen.
 - [x] Pilot Profile Registration (6 male & female portraits + custom Callsign) and 6-tier Career Rank progression.
 - [x] Retro 1990s painted sci-fi artwork integrated across Title Screen (`[B]`), Intro slides (`[I]`), Mission briefings, `README.md`, and `MANUAL.md`.

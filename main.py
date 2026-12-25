@@ -12,8 +12,13 @@ from entities import (
     CoriolisStation,
     JumpBuoy,
     EnemyRaider,
+    EnemyDart,
     EnemyGunship,
+    EnemyBomber,
     SyndicateFrigate,
+    MiningBarge,
+    CommsRelay,
+    DerelictHulk,
     CargoHauler,
     EscortFreighter,
     PatrolCorvette,
@@ -276,6 +281,12 @@ class Game:
 
         self.entities.append(CargoHauler(f"{sector_id} Freighter", self.station.pos, orbit_radius=1250.0, phase=0.8))
         self.entities.append(PatrolCorvette(f"SD Patrol {sector_id[:3]}", self.station.pos))
+        if sector_id in ("CERES", "VESTA", "EUROPA"):
+            self.entities.append(MiningBarge(f"{sector_id} Ice Harvester", self.station.pos + np.array([920.0, -140.0, 480.0])))
+        if sector_id in ("LUNA", "MARS", "GANYMEDE"):
+            self.entities.append(CommsRelay(f"Helios Relay {sector_id[:3]}", self.station.pos + np.array([-880.0, 260.0, 520.0])))
+        if sector_id in ("EROS", "VESTA"):
+            self.entities.append(DerelictHulk(f"Derelict Hulk {sector_id[:3]}-7", self.station.pos + np.array([-1150.0, -220.0, -350.0])))
 
         links = self.sector_info["links"]
         for idx, link in enumerate(links):
@@ -320,7 +331,12 @@ class Game:
             offset = rng.uniform(-1100.0, 1100.0, size=3)
             offset[2] = abs(offset[2]) + 1100.0
             if include_gunship and i == count - 1:
-                ship = EnemyGunship(f"Syndicate Gunship {len(self.entities)}", self.player.pos + offset, ai_seed=i)
+                if self.sector_id in ("MARS", "GANYMEDE", "EUROPA") and (len(self.entities) % 2 == 0):
+                    ship = EnemyBomber(f"Syndicate Bomber {len(self.entities)}", self.player.pos + offset, ai_seed=i)
+                else:
+                    ship = EnemyGunship(f"Syndicate Gunship {len(self.entities)}", self.player.pos + offset, ai_seed=i)
+            elif i % 3 == 1:
+                ship = EnemyDart(f"Syndicate Dart {len(self.entities)}", self.player.pos + offset, ai_seed=i)
             else:
                 ship = EnemyRaider(f"Belt Raider {len(self.entities)}", self.player.pos + offset, ai_seed=i)
             self.entities.append(ship)
@@ -328,7 +344,7 @@ class Game:
             self.sfx.play("ui")
 
     def cycle_target(self):
-        candidates = [e for e in self.entities if e.alive and e.kind in ("enemy", "escort", "station", "gate", "friendly")]
+        candidates = [e for e in self.entities if e.alive and e.kind in ("enemy", "escort", "station", "gate", "friendly", "salvage")]
         if not candidates:
             self.player.target = None
             return
@@ -846,6 +862,12 @@ class Game:
                 continue
             if ent.kind in ("station", "gate", "asteroid"):
                 ent.update(dt)
+            elif ent.kind == "salvage":
+                ent.update(dt)
+                ok_s, cr_s = ent.try_salvage(self.player)
+                if ok_s:
+                    self.set_status(f"SALVAGE RECOVERED: {ent.name.upper()} (+{cr_s} CR)", duration=3.0)
+                    self.sfx.play("lock")
             elif ent.kind == "escort":
                 ent.update(dt)
                 if ent.arrived:
@@ -962,7 +984,7 @@ class Game:
                         continue
 
                 for ent in self.entities:
-                    if not ent.alive or ent.kind in ("station", "gate", "friendly", "escort"):
+                    if not ent.alive or ent.kind in ("station", "gate", "friendly", "escort", "salvage"):
                         continue
                     if segment_sphere_hit(proj.prev_pos, proj.pos, ent.pos, ent.radius):
                         proj.alive = False

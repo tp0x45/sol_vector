@@ -559,6 +559,11 @@ def draw_hud(
                 t_lines.append("IFF: ESCORT CONVOY (PROTECT)")
         elif tgt.kind == "friendly":
             t_lines.append("IFF: FRIENDLY VESSEL")
+        elif tgt.kind == "salvage":
+            if getattr(tgt, "salvaged", False):
+                t_lines.append("IFF: DERELICT (SALVAGED)")
+            else:
+                t_lines.append(f"IFF: DERELICT (<{int(config.SALVAGE_SCAN_RANGE)}m TO SALVAGE)")
         elif tgt.kind == "station":
             t_lines.append("DOCK: APPROACH < 85 m/s")
         elif tgt.kind == "gate":

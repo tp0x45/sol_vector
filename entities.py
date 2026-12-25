@@ -14,6 +14,13 @@ from engine3d import (
     create_asteroid_mesh,
 )
 import config
+from meshes_extra import (
+    create_dart_mesh,
+    create_bomber_mesh,
+    create_mining_barge_mesh,
+    create_comms_relay_mesh,
+    create_derelict_mesh,
+)
 from trade import default_cargo, sanitize_cargo
 from assets import sanitize_portrait_id, sanitize_callsign
 from upgrades import (
@@ -735,3 +742,179 @@ class SyndicateFrigate(SpaceEntity):
             t_pos = self.pos + self.orient.forward * 65.0 - self.orient.up * 12.0
             t_vel = self.orient.forward * 460.0
             projectiles.append(Projectile(t_pos, t_vel, owner="enemy", damage=26.0, is_torpedo=True, target=player))
+
+
+class EnemyDart(SpaceEntity):
+    """Fast needle-wing Syndicate scout interceptor: low hull, high speed & agility."""
+    def __init__(self, name: str, pos, ai_seed=0):
+        super().__init__(
+            name=name,
+            kind="enemy",
+            pos=pos,
+            mesh=create_dart_mesh(20.0),
+            color=config.HUD_RED,
+            radius=config.DART_HIT_RADIUS,
+        )
+        self.hull = 40.0
+        self.max_hull = 40.0
+        self.fire_timer = 1.4 + (ai_seed % 3) * 0.35
+        self.state = "ATTACK"
+        self.evade_timer = 0.0
+        self.bounty = 350
+
+    def update(self, dt: float, player: PlayerShip, projectiles: list):
+        if not self.alive:
+            return
+        if self.hit_flash > 0.0:
+            self.hit_flash = max(0.0, self.hit_flash - dt)
+
+        to_player = player.pos - self.pos
+        dist = float(np.linalg.norm(to_player))
+        dir_to_player = normalize(to_player)
+
+        if self.state == "EVADE":
+            self.evade_timer -= dt
+            desired_dir = normalize(-dir_to_player + self.orient.right * 0.55)
+            if self.evade_timer <= 0:
+                self.state = "ATTACK"
+        else:
+            desired_dir = dir_to_player
+            if dist < 300.0:
+                self.state = "EVADE"
+                self.evade_timer = 2.4
+
+        local_target = self.orient.world_to_local(desired_dir)
+        turn_rate = config.DART_TURN_RATE * dt
+        if abs(local_target[0]) > 0.04:
+            self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
+        if abs(local_target[1]) > 0.04:
+            self.orient.pitch(math.copysign(min(abs(local_target[1]), turn_rate), local_target[1]))
+
+        speed = config.DART_ATTACK_SPEED if self.state == "ATTACK" else config.DART_EVADE_SPEED
+        self.vel = self.orient.forward * speed
+        self.pos += self.vel * dt
+
+        self.fire_timer -= dt
+        aim_dot = float(np.dot(self.orient.forward, dir_to_player))
+        if self.state == "ATTACK" and dist < 1550.0 and aim_dot > 0.94 and self.fire_timer <= 0.0:
+            self.fire_timer = 1.35
+            bolt_pos = self.pos + self.orient.forward * 28.0
+            bolt_vel = self.orient.forward * 1120.0 + self.vel * 0.25
+            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=6.5))
+
+
+class EnemyBomber(SpaceEntity):
+    """Heavy Syndicate Bomber: wide twin-pod striker armed with telegraphed torpedoes."""
+    def __init__(self, name: str, pos, ai_seed=0):
+        super().__init__(
+            name=name,
+            kind="enemy",
+            pos=pos,
+            mesh=create_bomber_mesh(30.0),
+            color=config.HUD_ORANGE,
+            radius=config.BOMBER_HIT_RADIUS,
+        )
+        self.hull = 110.0
+        self.max_hull = 110.0
+        self.fire_timer = 2.4 + (ai_seed % 3) * 0.4
+        self.torp_timer = 6.5 + (ai_seed % 2) * 2.0
+        self.bounty = 850
+
+    def update(self, dt: float, player: PlayerShip, projectiles: list):
+        if not self.alive:
+            return
+        if self.hit_flash > 0.0:
+            self.hit_flash = max(0.0, self.hit_flash - dt)
+
+        to_player = player.pos - self.pos
+        dist = float(np.linalg.norm(to_player))
+        dir_to_player = normalize(to_player)
+
+        local_target = self.orient.world_to_local(dir_to_player)
+        turn_rate = config.BOMBER_TURN_RATE * dt
+        if abs(local_target[0]) > 0.04:
+            self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
+        if abs(local_target[1]) > 0.04:
+            self.orient.pitch(math.copysign(min(abs(local_target[1]), turn_rate), local_target[1]))
+
+        self.vel = self.orient.forward * config.BOMBER_SPEED
+        self.pos += self.vel * dt
+
+        aim_dot = float(np.dot(self.orient.forward, dir_to_player))
+        self.fire_timer -= dt
+        if dist < 1900.0 and aim_dot > 0.92 and self.fire_timer <= 0.0:
+            self.fire_timer = 2.2
+            bolt_pos = self.pos + self.orient.forward * 40.0
+            bolt_vel = self.orient.forward * 960.0 + self.vel * 0.2
+            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=9.0))
+
+        self.torp_timer -= dt
+        if 480.0 < dist < 2300.0 and aim_dot > 0.86 and self.torp_timer <= 0.0:
+            self.torp_timer = 9.5
+            t_pos = self.pos + self.orient.forward * 46.0 - self.orient.up * 8.0
+            t_vel = self.orient.forward * 450.0
+            projectiles.append(Projectile(t_pos, t_vel, owner="enemy", damage=22.0, is_torpedo=True, target=player))
+
+
+class MiningBarge(SpaceEntity):
+    """Ambient industrial Ice Harvester / Mining Barge parked near belt hubs."""
+    def __init__(self, name: str, pos):
+        super().__init__(
+            name=name,
+            kind="friendly",
+            pos=pos,
+            mesh=create_mining_barge_mesh(42.0),
+            color=config.HUD_PRIMARY,
+            radius=58.0,
+        )
+
+    def update(self, dt: float):
+        self.orient.roll(0.10 * dt)
+
+
+class CommsRelay(SpaceEntity):
+    """Rotating Helios Comms Relay satellite orbiting inner/Jovian hubs."""
+    def __init__(self, name: str, pos):
+        super().__init__(
+            name=name,
+            kind="friendly",
+            pos=pos,
+            mesh=create_comms_relay_mesh(44.0),
+            color=config.HUD_CYAN,
+            radius=52.0,
+        )
+
+    def update(self, dt: float):
+        self.orient.yaw(0.32 * dt)
+        self.orient.roll(0.14 * dt)
+
+
+class DerelictHulk(SpaceEntity):
+    """Tumbling derelict wreck in Eros/Vesta; fly within 220m to recover salvage CR."""
+    def __init__(self, name: str, pos, reward_cr: int = config.SALVAGE_REWARD_CR):
+        super().__init__(
+            name=name,
+            kind="salvage",
+            pos=pos,
+            mesh=create_derelict_mesh(34.0),
+            color=config.HUD_AMBER,
+            radius=44.0,
+        )
+        self.salvaged = False
+        self.reward_cr = reward_cr
+
+    def update(self, dt: float):
+        self.orient.pitch(0.15 * dt)
+        self.orient.yaw(0.22 * dt)
+        self.orient.roll(0.09 * dt)
+
+    def try_salvage(self, player: PlayerShip) -> tuple[bool, int]:
+        if self.salvaged:
+            return False, 0
+        dist = float(np.linalg.norm(player.pos - self.pos))
+        if dist <= config.SALVAGE_SCAN_RANGE:
+            self.salvaged = True
+            self.color = config.HUD_DIM
+            player.credits += self.reward_cr
+            return True, self.reward_cr
+        return False, 0

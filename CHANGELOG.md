@@ -1,3 +1,13 @@
+## [0.9.5] - 2026-12-25 (Living Solar System)
+### Added
+- **5 New Procedural 3D Ships & Space Objects (`meshes_extra.py`, `entities.py`, `main.py`):**
+  - **Syndicate Dart (`EnemyDart`):** Fast, agile needle-wing scout interceptor (`40` hull, `235–265 m/s`, `350 CR` bounty).
+  - **Syndicate Bomber (`EnemyBomber`):** Wide twin-pod heavy striker (`110` hull, `115 m/s`, `850 CR` bounty) launching telegraphed guided torpedoes.
+  - **Ice Harvester / Mining Barge (`MiningBarge`):** Industrial rig stationed near Ceres, Vesta, and Europa hubs.
+  - **Helios Comms Relay (`CommsRelay`):** Rotating dish/truss satellite orbiting Luna, Mars, and Ganymede.
+  - **Derelict Hulk (`DerelictHulk`):** Tumbling wreck in Eros and Vesta—fly within `220 m` to auto-scan and recover a one-time `+250 CR` salvage bonus.
+- **Expanded Unit Tests (`tests/test_sol_vector.py`):** Added tests for all 5 new procedural meshes, `EnemyDart`, `EnemyBomber` torpedo launch, and `DerelictHulk` proximity salvage (`37` passing tests total).
+
 ## [0.9.2] - 2026-12-25 (Pre-Release Public Polish)
 ### Added
 - **Repository Release Hygiene:** Added standalone `LICENSE` (MIT), hardened `.gitignore` (excluding `.venv/`, `dist/`, `build/`, `*.spec`, `*.zip`, and caches), and verified `requirements.txt` (`pygame-ce`, `numpy`) ahead of public repository launch.
