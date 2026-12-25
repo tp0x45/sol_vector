@@ -24,7 +24,7 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 * ***Wing Commander* (1990):** Tactical HUD clarity, illustrated campaign briefings, radio voice callouts, and ship progression.
 * ***Star Wars*, *The Expanse*, and *Foundation*:** Interplanetary orbital logistics, hard-sci-fi frontier politics, and high-stakes starfighter dogfights.
 
-## Key Features (`v0.9.6`)
+## Key Features (`v0.9.7`)
 * **Tactical Radio Voice & Cockpit Warnings (`F7`):** 12 offline radio-filtered voice cues (*Missile lock, Shields low, Hull critical, Overheat, Autopilot engaged, Transit drive ready, Hostile down, Docking clamps engaged, Clear to launch, Convoy under attack, Mission accomplished, Promoted*) with cooldowns, priority handling, and persistent `F7` ON/OFF toggle (`tools/generate_voices.py`).
 * **Illustrated Intro & Mission Briefings (90s Sci-Fi Style):** Dedicated painted artwork for all 4 Intro slides, all 5 campaign operations (Ceres, Vesta, Eros, Mars, Europa), and local Convoy Escort/Bounty contracts (~450 KB total optimized).
 * **Pilot Profile Creation & Custom Artwork:** Toggleable sci-fi cover art (`[B]`) and a 6-pilot portrait roster (*Valkyrie, Vortex, Phoenix, Falcon, Spectre, Blade*) with custom callsign entry saved to `save.json` and displayed inside the Station Terminal & Campaign Victory debrief.
@@ -35,9 +35,15 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 * **Pilot Ranks & Persistent Settings (`settings.json`):** Progress through 6 career ranks (*Cadet → Sol Vector Ace*) while resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), audio (`F6`), and radio voice (`F7`) save automatically.
 * **Interactive 2D Sol Map (`G` / `F2`) & Auto-Save:** 7 real-world Solar System sectors with atomic JSON persistence (`~/.local/share/sol_vector/save.json`).
 
-## Quick Start
+## Quick Start & Downloads
 
-### Linux / macOS
+### Option A: Windows Standalone Executable (No Python Required)
+1. Open the **[Releases](../../releases)** page on GitHub and download **`sol_vector.exe`** from the latest release.
+2. Double-click `sol_vector.exe` to play.
+   *(Note: Because this open-source binary is not code-signed, Windows SmartScreen may show a warning on first launch — click **More info → Run anyway**.)*
+
+### Option B: Run from Source — Linux / macOS
+Requires **Python 3.10+**.
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -45,7 +51,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-### Windows (PowerShell or Command Prompt)
+### Option C: Run from Source — Windows (PowerShell or Command Prompt)
 Requires **Python 3.10+** (check **"Add Python to PATH"** during installation).
 ```powershell
 python -m venv .venv

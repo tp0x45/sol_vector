@@ -1,3 +1,8 @@
+## [0.9.7] - 2026-12-25 (Automated Windows Release Workflow & Cross-Platform Docs)
+### Added
+- **GitHub Actions Windows Release Workflow (`.github/workflows/release-windows.yml`):** Automatically builds a native standalone `sol_vector.exe` on `windows-latest` whenever a `v*` tag is pushed (or on manual dispatch) and attaches it directly to the GitHub Release without storing Actions Artifacts.
+- **Clear Cross-Platform Quick Start (`README.md`):** Reorganized download and setup instructions into clear options for Windows (`sol_vector.exe` direct download + SmartScreen note), Linux/macOS (Python source & `./build.sh`), and Windows (Python source & `build.bat`).
+
 ## [0.9.6] - 2026-12-25 (Multi-Stage Vector Explosions)
 ### Added
 - **Upgraded Multi-Stage Ship Explosions (`entities.py`, `hud.py`, `main.py`):**
