@@ -33,7 +33,7 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 * **3 Difficulty Presets (`F8`):** Switch live between **`CADET`** (relaxed), **`PILOT`** (standard), and **`ACE`** (veteran — tougher enemies, tighter gimbal cone, `+25%` bounty bonus), saved automatically in `settings.json`.
 * **4-Act Campaign, Boss Flagship & Dynamic Contracts:** 5 story operations culminating with the `CS-TYPHON` Command Frigate at Europa, plus repeatable Convoy Escort & Gunship Bounty contracts and Countermeasure Flares (`V`).
 * **Cockpit Space Audio (`F6`) & Transit-Tunnel Jump Animation:** 3-step audio mode (`ALL / SFX ONLY / MUTE`) with hull-conducted synth vibrations and an octagonal vector transit-tunnel sequence when jumping between sectors (`J`).
-* **Pilot Ranks & Persistent Settings (`settings.json`):** Progress through 6 career ranks (*Cadet → Sol Vector Ace*) while resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), audio (`F6`), and radio voice (`F7`) save automatically.
+* **Pilot Ranks & Persistent Settings (`settings.json`):** Progress through 6 career ranks (*Cadet → Sol Vector Ace*) while resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), audio (`F6`), radio voice (`F7`), and difficulty (`F8`) save automatically.
 * **Interactive 2D Sol Map (`G` / `F2`) & Auto-Save:** 7 real-world Solar System sectors with atomic JSON persistence (`~/.local/share/sol_vector/save.json`).
 
 ## Quick Start & Downloads
@@ -113,7 +113,7 @@ Output executable: `dist\sol_vector.exe`.
 
 ## Roadmap
 * **`v1.0.0` (Public Baseline):** Final playtesting of `v0.9.8`, standalone Linux/Windows binary verification, and official `v1.0.0` GitHub Release.
-* **`v1.1.0` (Cockpit Immersion):** Embedded bottom cockpit dashboard (3D radar in center recess, physical illuminated gauges, status lamps, optional canopy struts) with `[F8]` Clean/Cockpit toggle.
+* **`v1.1.0` (Cockpit Immersion):** Embedded bottom cockpit dashboard (3D radar in center recess, physical illuminated gauges, status lamps, optional canopy struts) with `[F9]` Clean/Cockpit toggle.
 * **`v1.2.0` (Choose Your Hull):** 3 selectable starter ships (*Interceptor*, *Corvette*, *Heavy Hauler*) during Pilot Registration with distinct base stats, 3D previews, and dashboard accents.
 * **`v2.0.0` (Factional Warfare):** Selectable starting faction (**Solar Directorate**, **Belt Freeholders**, or **Outer-Rim Syndicate**) with dynamic IFF, faction docking rules, and branching campaign arcs.
 

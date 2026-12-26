@@ -10,6 +10,7 @@
 ## Architecture Overview
 - **`main.py`**: Main loop, event routing (`Title -> Pilot Creator -> Intro -> Flight / Docked / Map / Pause / Victory`), combat & collision handling, auto-save triggers.
 - **`engine3d.py`**: Right-handed 3D `Orientation` basis, near-plane segment clipping, perspective projection, depth-dimming, flat-shading (`shade_face_color`), and procedural meshes (Coriolis station, Jump Buoy, Raider, Gunship, Hauler, Corvette, Command Frigate, Asteroid, Planet).
+- **`meshes_extra.py`**: Procedural 3D meshes for the `v0.9.5` Living Solar System roster (Syndicate Dart, Syndicate Bomber, Mining Barge, Helios Comms Relay, Derelict Hulk).
 - **`entities.py`**: `PlayerShip` (gimbaled lasers, Nav-Computer `[C]` autopilot with mail-slot alignment, flares, upgrades, cargo), `CoriolisStation`, `JumpBuoy`, `EnemyRaider`, `EnemyGunship`, `SyndicateFrigate`, `CargoHauler`, `EscortFreighter`, `PatrolCorvette`, `CountermeasureFlare`, `Projectile`, `Spark`.
 - **`hud.py`**: Cockpit HUD, 3D *Elite*-style lollipop scanner, 2D Sol System Map, Station Terminal (`SERVICES`, `OUTFITTING`, `MARKET`, `MISSIONS`), top-bottom illustrated Intro overlay with `wrap_text()`, Pilot Registration screen, Transit Tunnel animation, `ESC` Pause Menu, and Campaign Victory Debrief.
 - **`assets.py`**: PyInstaller-safe (`sys._MEIPASS`) lazy-loading image cache for cover art (`title_1.jpg`, `title_2.jpg`), 6 pilot portraits (`assets/portraits/`), 4 Intro illustrations (`assets/intro/`), and 6 Mission briefing illustrations (`assets/missions/`), with automatic fallback to 3D wireframe holograms.
@@ -34,6 +35,6 @@
 - Final end-to-end playthrough & economy/combat balance check, `./build.sh` PyInstaller binary verification (confirming `assets/` including `assets/voice/` bundle cleanly), `./install_desktop.sh` check, and official `v1.0.0` GitHub Release.
 
 ## Post-1.0 Roadmap
-- **`v1.1.0` (Cockpit Immersion):** Embedded bottom cockpit dashboard with `[F8]` Clean/Cockpit toggle.
+- **`v1.1.0` (Cockpit Immersion):** Embedded bottom cockpit dashboard with `[F9]` Clean/Cockpit toggle.
 - **`v1.2.0` (Choose Your Hull):** 3 selectable starter ship classes (*Interceptor*, *Corvette*, *Heavy Hauler*) at Pilot Registration.
 - **`v2.0.0` (Factional Warfare):** Selectable factions with dynamic IFF and branching campaign arcs.

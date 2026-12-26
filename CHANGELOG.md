@@ -1,3 +1,7 @@
+# Changelog
+
+All notable changes to **Sol Vector** are documented in this file.
+
 ## [0.9.8] - 2026-12-26 (Difficulty Presets & Mission Reinforcement Fix)
 ### Added
 - **3 Difficulty Presets (`F8`, `config.py`, `entities.py`, `settings.py`):** Toggle live between **`CADET`** (relaxed), **`PILOT`** (standard), and **`ACE`** (veteran: `1.55×` hostile hull, `1.45×` damage, `1.30×` fire/turn rate, `4.0°` gimbal cone, `+25%` bounty bonus). Saved automatically in `settings.json` and shown on the Title Screen, HUD, and Pause Manual.
@@ -33,10 +37,6 @@
 ### Added
 - **Repository Release Hygiene:** Added standalone `LICENSE` (MIT), hardened `.gitignore` (excluding `.venv/`, `dist/`, `build/`, `*.spec`, `*.zip`, and caches), and verified `requirements.txt` (`pygame-ce`, `numpy`) ahead of public repository launch.
 - **Version Sync & Tests:** Updated `config.py`, `README.md`, `CONTEXT.md`, and `tests/test_sol_vector.py` to `v0.9.2` for final extended playtesting before `v1.0.0`.
-
-# Changelog
-
-All notable changes to **Sol Vector** are documented in this file.
 
 ## [v0.8.5] - 2026-12-24
 ### Added
