@@ -28,6 +28,7 @@ from entities import (
     Spark,
     ExplosionEffect,
     DebrisShard,
+    apply_difficulty,
 )
 from sound import SoundBank
 from voice import VoiceBank
@@ -99,6 +100,8 @@ class Game:
         self.mouse_flight = False
         self.mouse_invert_y = self.user_settings["mouse_invert_y"]
         self.solid_mode = self.user_settings["solid_mode"]
+        self.difficulty = self.user_settings["difficulty"]
+        self.reinforce_timer = 0.0
         self._last_rank = "CADET"
         self.transit_timer = 0.0
         self.transit_dest_id = None
@@ -178,6 +181,7 @@ class Game:
             "mouse_invert_y": self.mouse_invert_y,
             "audio_mode": self.sfx.mode,
             "voice_enabled": self.voice.enabled,
+            "difficulty": self.difficulty,
         })
 
     def get_rank_info(self) -> dict:
@@ -304,6 +308,7 @@ class Game:
         self.flares = []
         self.explosions = []
         self.debris = []
+        self.reinforce_timer = 0.0
         self.set_status(f"ARRIVED: {self.sector_info['name']}", duration=3.0)
 
         self.entities.append(CargoHauler(f"{sector_id} Freighter", self.station.pos, orbit_radius=1250.0, phase=0.8))
@@ -343,7 +348,7 @@ class Game:
                 self.set_comms(active_m["comms_enter"], duration=5.0)
                 if active_m["id"] == "ACT4_EUROPA":
                     # Spawn Act IV Syndicate Command Frigate + extra friendly wingman
-                    self.entities.append(SyndicateFrigate("CS-TYPHON // FRIGATE", pos=(0.0, 140.0, 2100.0)))
+                    self.entities.append(apply_difficulty(SyndicateFrigate("CS-TYPHON // FRIGATE", pos=(0.0, 140.0, 2100.0)), self.difficulty))
                     self.entities.append(PatrolCorvette("SD Wingman-2", self.station.pos + np.array([600.0, 0.0, 0.0])))
 
         include_gunship = sector_id in ("VESTA", "EROS", "MARS", "GANYMEDE", "EUROPA") or (
@@ -366,6 +371,7 @@ class Game:
                 ship = EnemyDart(f"Syndicate Dart {len(self.entities)}", self.player.pos + offset, ai_seed=i)
             else:
                 ship = EnemyRaider(f"Belt Raider {len(self.entities)}", self.player.pos + offset, ai_seed=i)
+            apply_difficulty(ship, self.difficulty)
             self.entities.append(ship)
         if not silent:
             self.sfx.play("ui")
@@ -614,6 +620,13 @@ class Game:
                         self.set_status(msg, 2.2)
                         self.sfx.play('ui')
                         continue
+                    if event.key == pygame.K_F8:
+                        idx = (config.DIFFICULTY_ORDER.index(self.difficulty) + 1) % len(config.DIFFICULTY_ORDER)
+                        self.difficulty = config.DIFFICULTY_ORDER[idx]
+                        self._persist_settings()
+                        self.set_status(f'DIFFICULTY: {self.difficulty} (APPLIES TO NEW HOSTILES & GIMBAL)', 2.4)
+                        self.sfx.play('ui')
+                        continue
                     if event.key == pygame.K_F4:
                         self.mouse_invert_y = not self.mouse_invert_y
                         self._persist_settings()
@@ -860,7 +873,8 @@ class Game:
 
             for wing in (-1.0, 1.0):
                 muzzle = self.player.pos + self.player.orient.forward * 18.0 + self.player.orient.right * (6.0 * wing)
-                aim_dir = self.player.compute_gimbal_dir(muzzle)
+                gimbal_deg = config.DIFFICULTY_PRESETS[self.difficulty]['gimbal_deg']
+                aim_dir = self.player.compute_gimbal_dir(muzzle, gimbal_deg=gimbal_deg)
                 vel = aim_dir * config.PLAYER_LASER_SPEED + self.player.vel * 0.25
                 self.projectiles.append(Projectile(muzzle, vel, owner="player", damage=12.0))
             self.sfx.play("laser")
@@ -1059,6 +1073,27 @@ class Game:
         self.explosions = [ex for ex in self.explosions if ex.alive]
         self.debris = [sh for sh in self.debris if sh.alive]
 
+        # Auto-spawn reinforcements if an active combat mission in this sector has 0 hostiles left
+        active_m = self.missions.get_active_mission()
+        if (
+            active_m
+            and active_m["sector"] == self.sector_id
+            and active_m.get("kind") != "escort"
+            and not self.missions.is_active_complete()
+            and not self.missions.failed
+        ):
+            alive_enemies = sum(1 for e in self.entities if e.alive and e.kind == "enemy")
+            if alive_enemies == 0:
+                self.reinforce_timer += dt
+                if self.reinforce_timer >= 2.5:
+                    self.reinforce_timer = 0.0
+                    needed = max(1, active_m["kills_required"] - self.missions.progress)
+                    inc_heavy = (active_m.get("kind") == "bounty") or (self.sector_id in ("VESTA", "EROS", "MARS", "GANYMEDE", "EUROPA"))
+                    self.spawn_raider_wave(min(needed, 3), silent=False, include_gunship=inc_heavy)
+                    self.set_comms("SENSORS: Additional Syndicate hostiles dropping out of transit!", duration=4.5)
+            else:
+                self.reinforce_timer = 0.0
+
     def _get_missile_warning_dist(self):
         closest = None
         for p in self.projectiles:
@@ -1114,6 +1149,7 @@ class Game:
                 solid_mode=self.solid_mode,
                 audio_mode=self.sfx.mode,
                 voice_enabled=self.voice.enabled,
+                difficulty=self.difficulty,
                 saved_rank=self._get_saved_rank_name(),
                 saved_name=(self.saved_profile.get('pilot_name') if self.saved_profile else None),
                 assets=self.assets,
@@ -1177,6 +1213,7 @@ class Game:
             missile_warning_dist=self._get_missile_warning_dist(),
             solid_mode=self.solid_mode,
             pilot_rank=self.get_rank_info()['rank'],
+            difficulty=self.difficulty,
         )
 
         if self.paused:

@@ -7,10 +7,9 @@ import config
 VALID_AUDIO_MODES = ("ALL", "SFX ONLY", "MUTE")
 
 
-def get_default_settings_path() -> Path:
-    xdg = os.environ.get("XDG_DATA_HOME")
-    base = Path(xdg) if xdg else (Path.home() / ".local" / "share")
-    return base / "sol_vector" / "settings.json"
+def get_settings_path() -> Path:
+    base = Path.home() / ".local" / "share" / "sol_vector"
+    return base / "settings.json"
 
 
 def default_settings() -> dict:
@@ -20,55 +19,58 @@ def default_settings() -> dict:
         "mouse_invert_y": False,
         "audio_mode": "ALL",
         "voice_enabled": True,
+        "difficulty": config.DEFAULT_DIFFICULTY,
     }
 
 
-def sanitize_settings(raw: dict | None) -> dict:
-    base = default_settings()
-    if not isinstance(raw, dict):
-        return base
+def sanitize_settings(data: dict | None) -> dict:
+    out = default_settings()
+    if not isinstance(data, dict):
+        return out
 
-    res_idx = raw.get("res_idx", base["res_idx"])
-    if isinstance(res_idx, int) and 0 <= res_idx < len(config.RESOLUTIONS):
-        base["res_idx"] = res_idx
+    res_idx = data.get("res_idx")
+    if isinstance(res_idx, int) and not isinstance(res_idx, bool) and 0 <= res_idx < len(config.RESOLUTIONS):
+        out["res_idx"] = res_idx
 
-    if isinstance(raw.get("solid_mode"), bool):
-        base["solid_mode"] = raw["solid_mode"]
+    if isinstance(data.get("solid_mode"), bool):
+        out["solid_mode"] = data["solid_mode"]
 
-    if isinstance(raw.get("mouse_invert_y"), bool):
-        base["mouse_invert_y"] = raw["mouse_invert_y"]
+    if isinstance(data.get("mouse_invert_y"), bool):
+        out["mouse_invert_y"] = data["mouse_invert_y"]
 
-    audio_mode = raw.get("audio_mode")
+    audio_mode = data.get("audio_mode")
     if isinstance(audio_mode, str) and audio_mode in VALID_AUDIO_MODES:
-        base["audio_mode"] = audio_mode
+        out["audio_mode"] = audio_mode
 
-    if isinstance(raw.get("voice_enabled"), bool):
-        base["voice_enabled"] = raw["voice_enabled"]
+    if isinstance(data.get("voice_enabled"), bool):
+        out["voice_enabled"] = data["voice_enabled"]
 
-    return base
+    diff = data.get("difficulty")
+    if isinstance(diff, str) and diff in config.DIFFICULTY_ORDER:
+        out["difficulty"] = diff
+
+    return out
 
 
-def load_settings(path: Path | str | None = None) -> dict:
-    settings_path = Path(path) if path is not None else get_default_settings_path()
-    if not settings_path.is_file():
+def load_settings(path: Path | None = None) -> dict:
+    p = Path(path) if path is not None else get_settings_path()
+    if not p.is_file():
         return default_settings()
     try:
-        with settings_path.open("r", encoding="utf-8") as f:
-            data = json.load(f)
-        return sanitize_settings(data)
-    except (OSError, json.JSONDecodeError, ValueError):
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        return sanitize_settings(raw)
+    except Exception:
         return default_settings()
 
 
-def save_settings(settings_dict: dict, path: Path | str | None = None) -> bool:
-    settings_path = Path(path) if path is not None else get_default_settings_path()
-    payload = sanitize_settings(settings_dict)
+def save_settings(data: dict, path: Path | None = None) -> bool:
+    p = Path(path) if path is not None else get_settings_path()
+    clean = sanitize_settings(data)
     try:
-        settings_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = settings_path.with_suffix(".tmp")
-        with tmp_path.open("w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2)
-        tmp_path.replace(settings_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(clean, indent=2), encoding="utf-8")
+        os.replace(tmp, p)
         return True
-    except OSError:
+    except Exception:
         return False

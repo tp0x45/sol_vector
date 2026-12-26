@@ -1,5 +1,5 @@
 # config.py
-VERSION = "0.9.7"
+VERSION = "0.9.8"
 ERA_YEAR = "2482 AD"
 
 RESOLUTIONS = [
@@ -72,3 +72,32 @@ BOMBER_HIT_RADIUS = 54.0
 
 SALVAGE_SCAN_RANGE = 220.0
 SALVAGE_REWARD_CR = 250
+
+DIFFICULTY_ORDER = ("CADET", "PILOT", "ACE")
+DEFAULT_DIFFICULTY = "PILOT"
+DIFFICULTY_PRESETS = {
+    "CADET": {
+        "hp_mult": 1.00,
+        "dmg_mult": 0.85,
+        "fire_rate_mult": 1.00,
+        "turn_mult": 1.00,
+        "gimbal_deg": 6.5,
+        "bounty_mult": 1.00,
+    },
+    "PILOT": {
+        "hp_mult": 1.25,
+        "dmg_mult": 1.15,
+        "fire_rate_mult": 1.15,
+        "turn_mult": 1.15,
+        "gimbal_deg": 5.5,
+        "bounty_mult": 1.10,
+    },
+    "ACE": {
+        "hp_mult": 1.55,
+        "dmg_mult": 1.45,
+        "fire_rate_mult": 1.30,
+        "turn_mult": 1.30,
+        "gimbal_deg": 4.0,
+        "bounty_mult": 1.25,
+    },
+}

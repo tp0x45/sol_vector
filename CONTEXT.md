@@ -1,7 +1,7 @@
 # SOL VECTOR — PROJECT CONTEXT & ARCHITECTURE HANDOFF
 
 **Author:** Tomo Popović (developed in collaboration with Google Gemini)  
-**Current Version:** `v0.9.7`  
+**Current Version:** `v0.9.8`  
 **Tech Stack:** Python 3.10+, `pygame-ce`, `numpy`  
 **License:** MIT  
 
@@ -19,7 +19,7 @@
 
 ---
 
-## Completed Through `v0.9.7`
+## Completed Through `v0.9.8`
 - [x] Full 4-Act Campaign (`CERES -> VESTA -> EROS -> MARS -> EUROPA` with `CS-TYPHON` Flagship) + Victory Debrief screen.
 - [x] Pilot Profile Registration (6 male & female portraits + custom Callsign) and 6-tier Career Rank progression.
 - [x] Retro 1990s painted sci-fi artwork integrated across Title Screen (`[B]`), Intro slides (`[I]`), Mission briefings, `README.md`, and `MANUAL.md`.
@@ -28,7 +28,7 @@
 - [x] `ESC` Pause Menu with live **Active Mission Dossier** (`Resume / Title Screen / Quit`) and auto-save.
 - [x] Custom app icons (`assets/icon.png`, `assets/icon.ico`), `build.sh`/`build.bat`, `install_desktop.sh`, `LICENSE`, `.gitignore`, and `requirements.txt`.
 - [x] Escort Convoy speed (`160 m/s`) and live HUD gate-distance tracking (`OBJ:` line).
-- [x] `38` passing `pytest` unit tests covering 3D math, combat, docking, autopilot, economy, missions, ranks, assets, voice cooldowns, and atomic save/settings persistence.
+- [x] `40` passing `pytest` unit tests covering 3D math, combat, docking, autopilot, economy, missions, ranks, assets, voice cooldowns, and atomic save/settings persistence.
 
 ## Final Milestone (`v1.0.0`)
 - Final end-to-end playthrough & economy/combat balance check, `./build.sh` PyInstaller binary verification (confirming `assets/` including `assets/voice/` bundle cleanly), `./install_desktop.sh` check, and official `v1.0.0` GitHub Release.

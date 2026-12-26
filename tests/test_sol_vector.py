@@ -556,7 +556,7 @@ def test_settings_persists_voice_enabled():
 
 
 def test_app_icons_and_rc_version():
-    assert config.VERSION == "0.9.7"
+    assert config.VERSION == "0.9.8"
     assert Path("assets/icon.png").exists() or Path("sol_vector/assets/icon.png").exists()
     assert Path("assets/icon.ico").exists() or Path("sol_vector/assets/icon.ico").exists()
 
@@ -631,3 +631,24 @@ def test_explosion_shockwave_and_debris_lifecycle():
     assert sh.alive is True
     sh.update(0.9)
     assert sh.alive is False
+
+
+def test_difficulty_scaling_and_presets():
+    from entities import apply_difficulty
+    r_cadet = apply_difficulty(EnemyRaider("R-C", pos=(0.0, 0.0, 500.0)), "CADET")
+    r_ace = apply_difficulty(EnemyRaider("R-A", pos=(0.0, 0.0, 500.0)), "ACE")
+    assert r_ace.max_hull > r_cadet.max_hull
+    assert r_ace.dmg_mult > r_cadet.dmg_mult
+    assert r_ace.bounty > r_cadet.bounty
+    assert config.DIFFICULTY_PRESETS["ACE"]["gimbal_deg"] < config.DIFFICULTY_PRESETS["CADET"]["gimbal_deg"]
+
+
+def test_settings_persists_difficulty():
+    with tempfile.TemporaryDirectory() as tmpdir:
+        sp = Path(tmpdir) / "settings.json"
+        save_settings({"difficulty": "ACE"}, path=sp)
+        loaded = load_settings(path=sp)
+        assert loaded["difficulty"] == "ACE"
+        save_settings({"difficulty": "IMPOSSIBLE"}, path=sp)
+        sanitized = load_settings(path=sp)
+        assert sanitized["difficulty"] == config.DEFAULT_DIFFICULTY

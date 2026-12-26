@@ -322,7 +322,7 @@ def draw_explosions(surface, explosions, debris, cam_pos, cam_orient, width, hei
                 pygame.draw.polygon(surface, col, pts_2d, 1)
 
 
-def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', voice_enabled=True, saved_rank=None, saved_name=None, assets=None, backdrop_idx=0):
+def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_invert_y, anim_time=0.0, solid_mode=False, audio_mode='ALL', voice_enabled=True, difficulty='PILOT', saved_rank=None, saved_name=None, assets=None, backdrop_idx=0):
     cx, cy = width // 2, height // 2
     if assets is not None:
         bg = assets.get_title_backdrop(backdrop_idx, (width, height))
@@ -372,7 +372,7 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
         ("[I] WATCH INTRO & JUMP BRIEFING", config.HUD_CYAN, small_font),
         ("[N] NEW CAREER (PLAYS INTRO)", config.HUD_AMBER if has_save else config.HUD_PRIMARY, small_font),
         (f"[F4] MOUSE Y: {inv_lbl}  |  [F6] {audio_mode}  |  [F7] VOICE: {'ON' if voice_enabled else 'OFF'}", config.HUD_PRIMARY, small_font),
-        (f"[F5] RENDER: {'SOLID 3D' if solid_mode else 'WIREFRAME'}  |  [F11] {width}x{height}", config.HUD_PRIMARY, small_font),
+        (f"[F5] {'SOLID 3D' if solid_mode else 'WIREFRAME'}  |  [F8] DIFF: {difficulty}  |  [F11] {width}x{height}", config.HUD_PRIMARY, small_font),
         ("[B] SWITCH COVER ART  |  [ESC] QUIT", config.HUD_DIM, small_font),
     ]
     y = by + 152
@@ -554,7 +554,7 @@ def draw_hud(
     width, height, focal_length, msg_banner="", hit_marker_timer=0.0,
     comms_msg="", active_mission=None, mission_progress=0, mission_failed=False,
     mouse_flight=False, mouse_invert_y=False, hit_flash_timer=0.0,
-    missile_warning_dist=None, solid_mode=False, pilot_rank='CADET',
+    missile_warning_dist=None, solid_mode=False, pilot_rank='CADET', difficulty='PILOT',
 ):
     cx, cy = width // 2, height // 2
 
@@ -563,7 +563,8 @@ def draw_hud(
         flash_col = config.HUD_RED if player.shield <= 1.0 else config.HUD_AMBER
         pygame.draw.rect(surface, flash_col, (2, 2, width - 4, height - 4), 3)
 
-    gimbal_r = int(focal_length * math.tan(math.radians(config.PLAYER_LASER_GIMBAL_DEG)))
+    gimbal_deg = config.DIFFICULTY_PRESETS.get(difficulty, config.DIFFICULTY_PRESETS[config.DEFAULT_DIFFICULTY])['gimbal_deg']
+    gimbal_r = int(focal_length * math.tan(math.radians(gimbal_deg)))
     pygame.draw.circle(surface, (28, 70, 52), (cx, cy), gimbal_r, 1)
 
     if mouse_flight:
@@ -651,7 +652,7 @@ def draw_hud(
     mf_tag = ("  [MOUSE:INV-Y]" if mouse_invert_y else "  [MOUSE]") if mouse_flight else ""
     cargo_used = total_cargo_tons(player.cargo)
     left_lines = [
-        f"SECTOR: {sector_info['name']}  [{pilot_rank}]",
+        f"SECTOR: {sector_info['name']}  [{pilot_rank} | {difficulty}]",
         f"VEL : {speed:04d} m/s{ab_tag}",
         f"THR : {int(player.throttle * 100):03d}%{mf_tag}",
         f"TORP: {player.torpedoes}/{player.max_torpedoes}  FLR: {player.flares}  HOLD: {cargo_used}/{player.cargo_capacity}t  CR: {player.credits}",
@@ -886,7 +887,7 @@ def draw_pause_help_overlay(
         ("WEAPONS, DEFENSE & AUDIO:", config.HUD_AMBER),
         ("  [T] : Cycle Targets   [SPACE / KP0 / LMB] : Gimbaled Pulse Lasers", config.HUD_PRIMARY),
         ("  [M / KP. / RMB] : Guided Torpedo   [V] : Countermeasure Flares", config.HUD_PRIMARY),
-        ("  [F5] 3D Mode  [F6] Audio  [F7] Radio Voice  [F11] Res  [ESC/F1] Pause", config.HUD_PRIMARY),
+        ("  [F5] 3D  [F6] Audio  [F7] Voice  [F8] Difficulty  [F11] Res  [ESC] Pause", config.HUD_PRIMARY),
     ]
 
     step = 19 if height >= 768 else 17

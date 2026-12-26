@@ -24,12 +24,13 @@ Sol Vector is an original love letter to classic space-flight simulations and gr
 * ***Wing Commander* (1990):** Tactical HUD clarity, illustrated campaign briefings, radio voice callouts, and ship progression.
 * ***Star Wars*, *The Expanse*, and *Foundation*:** Interplanetary orbital logistics, hard-sci-fi frontier politics, and high-stakes starfighter dogfights.
 
-## Key Features (`v0.9.7`)
+## Key Features (`v0.9.8`)
 * **Tactical Radio Voice & Cockpit Warnings (`F7`):** 12 offline radio-filtered voice cues (*Missile lock, Shields low, Hull critical, Overheat, Autopilot engaged, Transit drive ready, Hostile down, Docking clamps engaged, Clear to launch, Convoy under attack, Mission accomplished, Promoted*) with cooldowns, priority handling, and persistent `F7` ON/OFF toggle (`tools/generate_voices.py`).
 * **Illustrated Intro & Mission Briefings (90s Sci-Fi Style):** Dedicated painted artwork for all 4 Intro slides, all 5 campaign operations (Ceres, Vesta, Eros, Mars, Europa), and local Convoy Escort/Bounty contracts (~450 KB total optimized).
 * **Pilot Profile Creation & Custom Artwork:** Toggleable sci-fi cover art (`[B]`) and a 6-pilot portrait roster (*Valkyrie, Vortex, Phoenix, Falcon, Spectre, Blade*) with custom callsign entry saved to `save.json` and displayed inside the Station Terminal & Campaign Victory debrief.
 * **Dual 3D Render Mode (`F5`) & Sector Planets:** Switch live between **Classic Wireframe** and **Solid Flat-Shaded 3D** with solar directional lighting, plus rotating background planets & moons (Luna, Mars, Ceres, Vesta, Eros, Jupiter) in every sector.
 * **Classic Retro Feel & Accessible Controls:** Preserves the *Elite*-inspired 3D lollipop radar and full Keyboard/Numpad parity alongside optional Cursor-Follow Mouse Flight (`F3` / `F4`), reliable Nav-Computer Auto-Pilot (`C`), and `ESC` Pause Menu (`Resume / Title / Quit`).
+* **3 Difficulty Presets (`F8`):** Switch live between **`CADET`** (relaxed), **`PILOT`** (standard), and **`ACE`** (veteran — tougher enemies, tighter gimbal cone, `+25%` bounty bonus), saved automatically in `settings.json`.
 * **4-Act Campaign, Boss Flagship & Dynamic Contracts:** 5 story operations culminating with the `CS-TYPHON` Command Frigate at Europa, plus repeatable Convoy Escort & Gunship Bounty contracts and Countermeasure Flares (`V`).
 * **Cockpit Space Audio (`F6`) & Transit-Tunnel Jump Animation:** 3-step audio mode (`ALL / SFX ONLY / MUTE`) with hull-conducted synth vibrations and an octagonal vector transit-tunnel sequence when jumping between sectors (`J`).
 * **Pilot Ranks & Persistent Settings (`settings.json`):** Progress through 6 career ranks (*Cadet → Sol Vector Ace*) while resolution (`F11`), 3D render mode (`F5`), mouse Y-axis (`F4`), audio (`F6`), and radio voice (`F7`) save automatically.
@@ -111,7 +112,7 @@ build.bat
 Output executable: `dist\sol_vector.exe`.
 
 ## Roadmap
-* **`v1.0.0` (Public Baseline):** Final playtesting of `v0.9.7`, standalone Linux/Windows binary verification, and official `v1.0.0` GitHub Release.
+* **`v1.0.0` (Public Baseline):** Final playtesting of `v0.9.8`, standalone Linux/Windows binary verification, and official `v1.0.0` GitHub Release.
 * **`v1.1.0` (Cockpit Immersion):** Embedded bottom cockpit dashboard (3D radar in center recess, physical illuminated gauges, status lamps, optional canopy struts) with `[F8]` Clean/Cockpit toggle.
 * **`v1.2.0` (Choose Your Hull):** 3 selectable starter ships (*Interceptor*, *Corvette*, *Heavy Hauler*) during Pilot Registration with distinct base stats, 3D previews, and dashboard accents.
 * **`v2.0.0` (Factional Warfare):** Selectable starting faction (**Solar Directorate**, **Belt Freeholders**, or **Outer-Rim Syndicate**) with dynamic IFF, faction docking rules, and branching campaign arcs.

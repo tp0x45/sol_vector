@@ -143,7 +143,7 @@ class PlayerShip:
         self.throttle = float(np.clip(tgt_speed / self.max_speed, 0.0, 1.0))
         return True
 
-    def compute_gimbal_dir(self, muzzle_pos: np.ndarray) -> np.ndarray:
+    def compute_gimbal_dir(self, muzzle_pos: np.ndarray, gimbal_deg: float | None = None) -> np.ndarray:
         """Return laser firing direction with soft gimbal assist toward locked enemy lead point."""
         fwd = self.orient.forward
         tgt = self.target
@@ -157,7 +157,8 @@ class PlayerShip:
         tof = dist / config.PLAYER_LASER_SPEED
         lead_pos = tgt.pos + tgt.vel * tof
         to_lead = normalize(lead_pos - muzzle_pos)
-        cos_limit = math.cos(math.radians(config.PLAYER_LASER_GIMBAL_DEG))
+        cone = config.PLAYER_LASER_GIMBAL_DEG if gimbal_deg is None else float(gimbal_deg)
+        cos_limit = math.cos(math.radians(cone))
         if float(np.dot(fwd, to_lead)) >= cos_limit:
             return to_lead
         return fwd
@@ -303,6 +304,9 @@ class SpaceEntity:
         self.hull = 100.0
         self.max_hull = 100.0
         self.hit_flash = 0.0
+        self.dmg_mult = 1.0
+        self.fire_rate_mult = 1.0
+        self.turn_mult = 1.0
 
 
 class CoriolisStation(SpaceEntity):
@@ -398,7 +402,7 @@ class EnemyRaider(SpaceEntity):
                 self.evade_timer = 3.2
 
         local_target = self.orient.world_to_local(desired_dir)
-        turn_rate = config.ENEMY_TURN_RATE * dt
+        turn_rate = config.ENEMY_TURN_RATE * self.turn_mult * dt
         if abs(local_target[0]) > 0.04:
             self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
         if abs(local_target[1]) > 0.04:
@@ -411,10 +415,10 @@ class EnemyRaider(SpaceEntity):
         self.fire_timer -= dt
         aim_dot = float(np.dot(self.orient.forward, dir_to_player))
         if self.state == "ATTACK" and dist < 1700.0 and aim_dot > 0.94 and self.fire_timer <= 0.0:
-            self.fire_timer = 1.65
+            self.fire_timer = 1.65 / self.fire_rate_mult
             bolt_pos = self.pos + self.orient.forward * 34.0
             bolt_vel = self.orient.forward * 1050.0 + self.vel * 0.25
-            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=8.0))
+            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=8.0 * self.dmg_mult))
 
 
 class EnemyGunship(SpaceEntity):
@@ -457,7 +461,7 @@ class EnemyGunship(SpaceEntity):
                 self.evade_timer = 2.8
 
         local_target = self.orient.world_to_local(desired_dir)
-        turn_rate = config.GUNSHIP_TURN_RATE * dt
+        turn_rate = config.GUNSHIP_TURN_RATE * self.turn_mult * dt
         if abs(local_target[0]) > 0.04:
             self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
         if abs(local_target[1]) > 0.04:
@@ -469,11 +473,11 @@ class EnemyGunship(SpaceEntity):
         self.fire_timer -= dt
         aim_dot = float(np.dot(self.orient.forward, dir_to_player))
         if self.state == "ATTACK" and dist < 2000.0 and aim_dot > 0.92 and self.fire_timer <= 0.0:
-            self.fire_timer = 1.9
+            self.fire_timer = 1.9 / self.fire_rate_mult
             for wing in (-1.0, 1.0):
                 bolt_pos = self.pos + self.orient.forward * 42.0 + self.orient.right * (14.0 * wing)
                 bolt_vel = self.orient.forward * 1020.0 + self.vel * 0.2
-                projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=10.0))
+                projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=10.0 * self.dmg_mult))
 
 
 class CargoHauler(SpaceEntity):
@@ -717,7 +721,7 @@ class SyndicateFrigate(SpaceEntity):
         dir_to_player = normalize(to_player)
 
         local_target = self.orient.world_to_local(dir_to_player)
-        turn_rate = config.FRIGATE_TURN_RATE * dt
+        turn_rate = config.FRIGATE_TURN_RATE * self.turn_mult * dt
         if abs(local_target[0]) > 0.04:
             self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
         if abs(local_target[1]) > 0.04:
@@ -730,18 +734,18 @@ class SyndicateFrigate(SpaceEntity):
         self.fire_timer -= dt
         aim_dot = float(np.dot(self.orient.forward, dir_to_player))
         if dist < 2400.0 and aim_dot > 0.90 and self.fire_timer <= 0.0:
-            self.fire_timer = 1.85
+            self.fire_timer = 1.85 / self.fire_rate_mult
             for wing in (-1.0, 1.0):
                 bolt_pos = self.pos + self.orient.forward * 58.0 + self.orient.right * (24.0 * wing)
                 bolt_vel = self.orient.forward * 980.0 + self.vel * 0.15
-                projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=10.0))
+                projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=10.0 * self.dmg_mult))
 
         self.torp_timer -= dt
         if dist < 2500.0 and dist > 450.0 and aim_dot > 0.85 and self.torp_timer <= 0.0:
-            self.torp_timer = 9.0
+            self.torp_timer = 9.0 / self.fire_rate_mult
             t_pos = self.pos + self.orient.forward * 65.0 - self.orient.up * 12.0
             t_vel = self.orient.forward * 460.0
-            projectiles.append(Projectile(t_pos, t_vel, owner="enemy", damage=26.0, is_torpedo=True, target=player))
+            projectiles.append(Projectile(t_pos, t_vel, owner="enemy", damage=26.0 * self.dmg_mult, is_torpedo=True, target=player))
 
 
 class EnemyDart(SpaceEntity):
@@ -784,7 +788,7 @@ class EnemyDart(SpaceEntity):
                 self.evade_timer = 2.4
 
         local_target = self.orient.world_to_local(desired_dir)
-        turn_rate = config.DART_TURN_RATE * dt
+        turn_rate = config.DART_TURN_RATE * self.turn_mult * dt
         if abs(local_target[0]) > 0.04:
             self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
         if abs(local_target[1]) > 0.04:
@@ -797,10 +801,10 @@ class EnemyDart(SpaceEntity):
         self.fire_timer -= dt
         aim_dot = float(np.dot(self.orient.forward, dir_to_player))
         if self.state == "ATTACK" and dist < 1550.0 and aim_dot > 0.94 and self.fire_timer <= 0.0:
-            self.fire_timer = 1.35
+            self.fire_timer = 1.35 / self.fire_rate_mult
             bolt_pos = self.pos + self.orient.forward * 28.0
             bolt_vel = self.orient.forward * 1120.0 + self.vel * 0.25
-            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=6.5))
+            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=6.5 * self.dmg_mult))
 
 
 class EnemyBomber(SpaceEntity):
@@ -831,7 +835,7 @@ class EnemyBomber(SpaceEntity):
         dir_to_player = normalize(to_player)
 
         local_target = self.orient.world_to_local(dir_to_player)
-        turn_rate = config.BOMBER_TURN_RATE * dt
+        turn_rate = config.BOMBER_TURN_RATE * self.turn_mult * dt
         if abs(local_target[0]) > 0.04:
             self.orient.yaw(math.copysign(min(abs(local_target[0]), turn_rate), local_target[0]))
         if abs(local_target[1]) > 0.04:
@@ -843,17 +847,17 @@ class EnemyBomber(SpaceEntity):
         aim_dot = float(np.dot(self.orient.forward, dir_to_player))
         self.fire_timer -= dt
         if dist < 1900.0 and aim_dot > 0.92 and self.fire_timer <= 0.0:
-            self.fire_timer = 2.2
+            self.fire_timer = 2.2 / self.fire_rate_mult
             bolt_pos = self.pos + self.orient.forward * 40.0
             bolt_vel = self.orient.forward * 960.0 + self.vel * 0.2
-            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=9.0))
+            projectiles.append(Projectile(bolt_pos, bolt_vel, owner="enemy", damage=9.0 * self.dmg_mult))
 
         self.torp_timer -= dt
         if 480.0 < dist < 2300.0 and aim_dot > 0.86 and self.torp_timer <= 0.0:
-            self.torp_timer = 9.5
+            self.torp_timer = 9.5 / self.fire_rate_mult
             t_pos = self.pos + self.orient.forward * 46.0 - self.orient.up * 8.0
             t_vel = self.orient.forward * 450.0
-            projectiles.append(Projectile(t_pos, t_vel, owner="enemy", damage=22.0, is_torpedo=True, target=player))
+            projectiles.append(Projectile(t_pos, t_vel, owner="enemy", damage=22.0 * self.dmg_mult, is_torpedo=True, target=player))
 
 
 class MiningBarge(SpaceEntity):
@@ -980,3 +984,16 @@ class DebrisShard:
         self.orient.pitch(float(self.spin[0]) * dt)
         self.orient.yaw(float(self.spin[1]) * dt)
         self.orient.roll(float(self.spin[2]) * dt)
+
+
+def apply_difficulty(enemy: SpaceEntity, difficulty: str = config.DEFAULT_DIFFICULTY):
+    """Scale hostile hull, damage, fire rate, agility, and bounty for CADET/PILOT/ACE."""
+    preset = config.DIFFICULTY_PRESETS.get(difficulty, config.DIFFICULTY_PRESETS[config.DEFAULT_DIFFICULTY])
+    enemy.max_hull = round(enemy.max_hull * preset["hp_mult"], 1)
+    enemy.hull = enemy.max_hull
+    enemy.dmg_mult = preset["dmg_mult"]
+    enemy.fire_rate_mult = preset["fire_rate_mult"]
+    enemy.turn_mult = preset["turn_mult"]
+    if hasattr(enemy, "bounty"):
+        enemy.bounty = int(round(enemy.bounty * preset["bounty_mult"]))
+    return enemy

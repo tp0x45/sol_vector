@@ -1,3 +1,11 @@
+## [0.9.8] - 2026-12-26 (Difficulty Presets & Mission Reinforcement Fix)
+### Added
+- **3 Difficulty Presets (`F8`, `config.py`, `entities.py`, `settings.py`):** Toggle live between **`CADET`** (relaxed), **`PILOT`** (standard), and **`ACE`** (veteran: `1.55×` hostile hull, `1.45×` damage, `1.30×` fire/turn rate, `4.0°` gimbal cone, `+25%` bounty bonus). Saved automatically in `settings.json` and shown on the Title Screen, HUD, and Pause Manual.
+- **Expanded Unit Tests (`tests/test_sol_vector.py`):** Added tests for difficulty scaling (`apply_difficulty`) and `difficulty` settings persistence (`40` passing tests total).
+
+### Fixed
+- **Combat Mission Auto-Reinforcements (`main.py`):** If an active combat contract in the current sector has `0` hostiles remaining (e.g., if a friendly `SD Patrol` destroys a raider), additional Syndicate hostiles now automatically drop out of transit after `2.5s` so contracts can never soft-lock.
+
 ## [0.9.7] - 2026-12-25 (Automated Windows Release Workflow & Cross-Platform Docs)
 ### Added
 - **GitHub Actions Windows Release Workflow (`.github/workflows/release-windows.yml`):** Automatically builds a native standalone `sol_vector.exe` on `windows-latest` whenever a `v*` tag is pushed (or on manual dispatch) and attaches it directly to the GitHub Release without storing Actions Artifacts.
