@@ -332,8 +332,8 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
             dim.fill((4, 10, 16, 130))
             surface.blit(dim, (0, 0))
 
-    box_w = min(700, width - 48)
-    box_h = 420
+    box_w = min(780, width - 44)
+    box_h = 445
     bx, by = cx - box_w // 2, cy - box_h // 2
     rect = pygame.Rect(bx, by, box_w, box_h)
 
@@ -371,15 +371,16 @@ def draw_title_screen(surface, font, small_font, has_save, width, height, mouse_
         (launch_lbl, config.HUD_WHITE, font),
         ("[I] WATCH INTRO & JUMP BRIEFING", config.HUD_CYAN, small_font),
         ("[N] NEW CAREER (PLAYS INTRO)", config.HUD_AMBER if has_save else config.HUD_PRIMARY, small_font),
-        (f"[F4] MOUSE Y: {inv_lbl}  |  [F6] {audio_mode}  |  [F7] VOICE: {'ON' if voice_enabled else 'OFF'}", config.HUD_PRIMARY, small_font),
-        (f"[F5] {'SOLID 3D' if solid_mode else 'WIREFRAME'}  |  [F8] DIFF: {difficulty}  |  [F11] {width}x{height}", config.HUD_PRIMARY, small_font),
+        (f"[F4] MOUSE Y: {inv_lbl}  |  [F5] {'SOLID 3D' if solid_mode else 'WIREFRAME'}", config.HUD_PRIMARY, small_font),
+        (f"[F6] AUDIO: {audio_mode}  |  [F7] VOICE: {'ON' if voice_enabled else 'OFF'}", config.HUD_PRIMARY, small_font),
+        (f"[F8] DIFF: {difficulty}  |  [F11] RES: {width}x{height}", config.HUD_PRIMARY, small_font),
         ("[B] SWITCH COVER ART  |  [ESC] QUIT", config.HUD_DIM, small_font),
     ]
-    y = by + 152
+    y = by + 148
     for txt, col, fnt in rows:
         s = fnt.render(txt, True, col)
         surface.blit(s, (menu_x, y))
-        y += 35
+        y += 32
 
     holo_w = 185 if width > 800 else 150
     holo_rect = pygame.Rect(bx + box_w - holo_w - 28, by + 150, holo_w, 175)
