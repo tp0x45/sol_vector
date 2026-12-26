@@ -1,5 +1,6 @@
 # main.py
 import math
+import os
 import sys
 import zlib
 import numpy as np
@@ -72,12 +73,17 @@ class Game:
         self.width, self.height = config.RESOLUTIONS[self.res_idx]
         self.screen = pygame.display.set_mode((self.width, self.height))
         pygame.display.set_caption(f"SOL VECTOR // v{config.VERSION}")
+        self.assets = AssetManager()
         try:
-            _icon_path = self.assets._resolve("assets/icon.png") if hasattr(self, "assets") else None
-            if _icon_path and os.path.exists(_icon_path):
-                pygame.display.set_icon(pygame.image.load(_icon_path))
-            elif os.path.exists("assets/icon.png"):
-                pygame.display.set_icon(pygame.image.load("assets/icon.png"))
+            _icon_candidates = [
+                self.assets._resolve("icon.png"),
+                self.assets._resolve("assets/icon.png"),
+                "assets/icon.png",
+            ]
+            for _icon_path in _icon_candidates:
+                if _icon_path and os.path.exists(_icon_path):
+                    pygame.display.set_icon(pygame.image.load(_icon_path))
+                    break
         except Exception:
             pass
 
@@ -85,7 +91,6 @@ class Game:
         self._update_fonts()
 
         self.star_dirs = build_starfield(380)
-        self.assets = AssetManager()
         self.backdrop_idx = 0
         self.in_title = True
         self.in_creator = False

@@ -126,4 +126,6 @@ Output executable: `dist\sol_vector.exe`.
 **Sol Vector** is the result of hands-on experimentation with **Google Gemini** and testing the capabilities of generative AI across a complete software engineering and game development workflow. From the custom 3D wireframe/flat-shaded rendering engine, flight physics, campaign structure, and automated `pytest` suite, to the 1990s-inspired sci-fi illustrations (cover art, pilot portraits, intro slides, and mission briefings) and technical documentation, Gemini was used extensively as an interactive development partner under human direction, testing, and curation. Tactical radio voice clips were generated offline using `edge-tts` and processed with `scipy`.
 
 ## License
-MIT License — Copyright (c) 2026 Tomo Popović.
+Released under the [MIT License](LICENSE), Copyright (c) 2026 Tomo Popović.
+
+This software (including pre-built executables such as `sol_vector.exe`) is provided **"as is"**, without warranty of any kind, express or implied. In no event shall the author or copyright holders be liable for any claim, damages, or other liability arising from the use of this software. See the [LICENSE](LICENSE) file for full terms.
